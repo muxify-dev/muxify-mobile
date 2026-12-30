@@ -223,14 +223,22 @@ echo "ok: Cancel leaves a sheet whose write runs"
 menu "Session $now_named" "Rename Session…|Move to Topic…|Kill Session…" "Rename Session…"
 save_without_waiting "Session name" "left-b"
 agent-device wait 'role=button label="Saving…"' 8000 >/dev/null || fail "the rename is not pending"
-# Swipe the grabber. The name field still accepts gestures while Save runs.
-grabber=$(agent-device snapshot --json | python3 -c '
+# The first drag can lower the keyboard with the sheet still open.
+swipe_sheet() {
+  local grabber x y
+  grabber=$(agent-device snapshot --json | python3 -c '
 import json, sys
 r = next(n["rect"] for n in json.load(sys.stdin)["data"]["nodes"] if n.get("label") == "Sheet Grabber")
 print(round(r["x"] + r["width"]/2), round(r["y"] + r["height"]/2))
 ') || fail "no sheet grabber"
-read -r x y <<<"$grabber"
-agent-device swipe "$x" "$y" "$x" "$((y + 300))" >/dev/null || fail "could not swipe the grabber"
+  read -r x y <<<"$grabber"
+  agent-device swipe "$x" "$y" "$x" "$((y + 300))" >/dev/null || fail "could not swipe the grabber"
+}
+swipe_sheet
+if ! agent-device wait absent 'label="Session name"' 2000 >/dev/null 2>&1; then
+  agent-device wait 'role=button label="Saving…"' 3000 >/dev/null || fail "the write ended before the sheet closed"
+  swipe_sheet
+fi
 agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "a swipe down did not leave the sheet while the write runs"
 release_link
 # The newest Event shows first, over the one of the first rename.
