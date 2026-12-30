@@ -241,6 +241,9 @@ distance=$((bottom - y))
 [ "$distance" -gt 100 ] || fail "the grabber is outside the sheet"
 agent-device gesture pan "$x" "$y" 0 "$distance" 400 >/dev/null || fail "could not drag the grabber"
 agent-device wait absent 'label="Session name"' 8000 >/dev/null || fail "a swipe down did not leave the sheet while the write runs"
+# The sheet can leave the accessibility tree before its dismissal finishes.
+agent-device wait 'label="Home view"' 5000 >/dev/null || fail "Home did not return"
+agent-device wait stable 500 5000 >/dev/null || fail "the dismissal did not finish"
 release_link
 # The newest Event shows first, over the one of the first rename.
 agent-device wait 'label="Renamed to left-b"' 40000 >/dev/null || fail "Home shows no Event for the rename after the swipe"
