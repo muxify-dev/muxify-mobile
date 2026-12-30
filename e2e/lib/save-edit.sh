@@ -14,10 +14,10 @@ case "$(tmux display -p '#{socket_path}')" in "$ROOT"/*) ;; *) exit 1 ;; esac
 phase() { echo "$1" >"$ROOT/mode.next"; mv "$ROOT/mode.next" "$ROOT/mode"; }
 phase first
 mv "$ROOT/bin/muxify" "$ROOT/bin/muxify-real"
-trap 'agent-device close >/dev/null 2>&1 || true; mv "$ROOT/bin/muxify-real" "$ROOT/bin/muxify"' EXIT
+trap 'grep -A10 Traceback "$ROOT/proxy.log" || true; agent-device close >/dev/null 2>&1 || true; mv "$ROOT/bin/muxify-real" "$ROOT/bin/muxify"' EXIT
 cat >"$ROOT/bin/muxify" <<EOF
 #!/bin/sh
-if [ "\$1" = server ]; then exec python3 "$HERE/save_proxy.py" "$ROOT"; fi
+if [ "\$1" = server ]; then exec python3 "$HERE/save_proxy.py" "$ROOT" 2>>"$ROOT/proxy.log"; fi
 exec "$ROOT/bin/muxify-real" "\$@"
 EOF
 chmod +x "$ROOT/bin/muxify"

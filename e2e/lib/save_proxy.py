@@ -34,10 +34,19 @@ def delayed(line, phase):
     send(line)
 
 
+def envelope(line):
+    # The handshake can include lines outside the request stream.
+    try:
+        frame = json.loads(line)
+    except ValueError:
+        return {}
+    return frame if isinstance(frame, dict) else {}
+
+
 def phone():
     for line in sys.stdin.buffer:
-        frame = json.loads(line)
-        request = frame.get("request", {})
+        frame = envelope(line)
+        request = frame.get("request") if frame.get("kind") == "request" else {}
         command = request.get("environment", {}).get("command", {})
         phase = mode()
         if "note" in command:
@@ -61,7 +70,7 @@ def phone():
 
 threading.Thread(target=phone, daemon=True).start()
 for line in server.stdout:
-    frame = json.loads(line)
+    frame = envelope(line)
     phase = pending.pop(frame.get("id"), None)
     if phase:
         if phase == "retry":
