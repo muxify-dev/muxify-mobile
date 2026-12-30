@@ -18,12 +18,12 @@
 #      up, has its page on top with no Terminal Screen first: one Client
 #      attaches, it is in the Place's Window, and the tmux Window keeps its
 #      size, because no Surface has said one
-#   5  the same on a cold start with Reconnect on start
+#   5  a slow cold start leaves Home open until a tap restores the same page
 #   6  a Window picked in the Web View's Title Sheet goes to the Terminal
 #      Screen, which gives the tmux Window the phone's size, and the Topic
 #      opened again is on that Window, with no page
-#   7  a Tab that the Host lists no more takes its page off the phone, and the
-#      reopened Topic is on its Pane (ADR 0107)
+#   7  a Tab closed on the Mac keeps its page until Back. The reopened
+#      Topic shows its Pane (ADR 0107)
 #
 # Steps 4 and 5 run over a slow link (e2e/slow-launch.sh), so that a Terminal
 # Screen mounted under the page would have its grid before the Attach is up,
@@ -259,7 +259,7 @@ agent-device press "role=button label=\"Topic $TOPIC\"" >/dev/null 2>&1
 fresh_page "the Topic opened after a relaunch did not show its page"
 echo "     the page, one Client, Window 0, and Window 0 still $MAC_SIZE"
 
-echo "5/7  a cold start with Reconnect on start opens $TOPIC on its page, the same way"
+echo "5/7  Home stays open until a tap on $TOPIC restores its page"
 agent-device close >/dev/null 2>&1
 xcrun simctl terminate "${MUXIFY_E2E_DEVICE:-booted}" "$APP" >/dev/null 2>&1
 python3 - "$DATA/muxify-settings.json" "$DATA/muxify-records.json" "$TOPIC_ID" <<'PY'
@@ -277,7 +277,12 @@ RELAYED_BEFORE=$(relayed)
 mac_sized
 on_host "tmux select-window -t '$TOPIC_SESSION:1'"
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
-fresh_page "the cold start did not show the page of $TOPIC"
+agent-device wait 'label="Home view"' 25000 >/dev/null || fail "a slow Host kept Home covered"
+agent-device wait 'id="hosts-title" label="Hosts"' 15000 >/dev/null || fail "the Host did not recover"
+agent-device wait stable 500 8000 >/dev/null || fail "Home did not settle"
+agent-device is visible 'label="Home view"' >/dev/null || fail "the late answer took Home away"
+agent-device press "role=button label=\"Topic $TOPIC\"" >/dev/null || fail "the saved Topic did not open"
+fresh_page "a tap after the cold start did not show the page of $TOPIC"
 echo "     the page, one Client, Window 0, and Window 0 still $MAC_SIZE"
 
 echo "6/7  a Window picked from the page goes to the terminal, which sizes the Window, and the Topic forgets the page"
@@ -300,17 +305,18 @@ agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic ope
 in_window 1 || fail "the reopened Topic is in Window $(window_now), not in Window 1 that was picked"
 echo "     the terminal in Window 1, and no page"
 
-echo "7/7  a Tab the Host lists no more is not the Topic's page: a close on the Mac closes the phone's page"
+echo "7/7  a Tab closed on the Mac stays on screen until Back"
 open_title_sheet header-title
 press_tab_row "the Title Sheet does not list the Tab again"
 page_on_top "the Web View did not show the page again"
 tabs ""
-agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the page stayed on screen after the Host listed its Tab no more"
+agent-device wait 'label="Closed · Open again"' 20000 >/dev/null || fail "the Tab did not report the close"
+agent-device is visible "text="$MARKER"" >/dev/null || fail "closing the Tab removed the page"
 back_to_home
 open_topic "$TOPIC"
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Topic did not open on its Pane"
 agent-device is exists "text=\"$MARKER\"" >/dev/null 2>&1 && fail "the Topic opened the page of a closed Tab"
-echo "     the Pane, on screen and in the Topic opened again"
+echo "     the page until Back and the Pane in the Topic opened again"
 
 agent-device close >/dev/null 2>&1
 echo
@@ -318,4 +324,4 @@ echo "PASS: a Topic opened again is where it was left, its page included, also"
 echo "      with no Attach up: after a relaunch and on a cold start, the page shows with no Terminal"
 echo "      Screen first and does not resize the Mac's Window; a Window picked from"
 echo "      the page goes to the terminal and forgets the page; and a Tab the"
-echo "      Host lists no more leaves the Pane on top."
+echo "      Host lists no more keeps its page until Back."
