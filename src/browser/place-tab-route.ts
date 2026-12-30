@@ -1,5 +1,8 @@
+import type { Cover } from '@/domain/cover';
 import type { TabId } from '@/domain/window-tabs';
 import type { LastPlace, PlaceTab } from '@/storage/records';
+
+import { reachability } from './tabs';
 
 /**
  * The Web View of the Phone Tab a Place has on top, at the page and offset
@@ -30,14 +33,21 @@ export function phoneTabRoute(url: string, window: string, { at, title, tab }: {
 /**
  * The screen a cold start opens the Last Place on, over the Host Screen, from
  * the Tab its Place has (see placeOfLastPlace). A Place with a Tab opens its
- * Web View, which shows the Connection Screen while the reconnect runs: no
- * Terminal Screen comes first, so no Surface is mounted to size the Mac's
- * Window while only the page is ever shown. Any other Place opens the
- * Terminal Screen.
+ * Web View. No Surface mounts to size the Mac's Window when the user
+ * sees only the page. Any other Place opens the Terminal Screen.
  */
 export function coldStartRoute(last: LastPlace, tab: PlaceTab | null) {
   const opening = { hostId: last.hostId, session: last.session, ...(last.topicId ? { topicId: last.topicId } : {}), reconnect: '1' };
   if (!tab) return { pathname: '/terminal', params: opening } as const;
   const page = placeTabRoute(tab);
   return { pathname: page.pathname, params: { ...page.params, ...opening } } as const;
+}
+
+/** The saved page can be public even when the link that opened the Tab was Host-only. */
+export function pageCover(page: string, cover: Cover): Cover {
+  if (reachability(page) !== 'public') return cover;
+  const failure = cover.kind === 'connection-screen' ? cover.failure
+    : cover.kind === 'content' && cover.says.kind === 'failure' ? cover.says.failure : null;
+  if (failure?.stop === 'key-changed') return { kind: 'content', says: { kind: 'failure', failure } };
+  return { kind: 'none' };
 }

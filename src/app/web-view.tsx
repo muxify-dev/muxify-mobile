@@ -7,7 +7,7 @@ import type { ParamListBase } from 'expo-router/react-navigation';
 import { findLivePage, phoneTabKey, type PageKey } from '@/browser/live-pages';
 import { LivePageHost, useLivePages, useLivePageState } from '@/browser/live-pages-context';
 import { matchKey } from '@/browser/match-key';
-import { placeTabRoute } from '@/browser/place-tab-route';
+import { pageCover, placeTabRoute } from '@/browser/place-tab-route';
 import { ConnectionScreen } from '@/components/connection-screen';
 import { UnavailableView } from '@/components/unavailable-view';
 import { NoticeLayer } from '@/components/notice-layer';
@@ -22,7 +22,8 @@ import { HeaderTitleButton, type HeaderTitle } from '@/components/terminal-heade
 import { TitleSheet } from '@/components/title-sheet';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
-import { coverOf } from '@/domain/cover';
+import { coverNotice, coverOf } from '@/domain/cover';
+import { noticesOf } from '@/domain/screen-notice';
 import type { OnScreen } from '@/domain/destinations';
 import type { TabToOpen } from '@/domain/window-pages';
 import { useCoverAction, useGoHome } from '@/hooks/use-cover-action';
@@ -103,7 +104,7 @@ export default function WebViewScreen() {
   const attach = useCurrentAttach();
   const state = useAttachState(attach);
   // A cold start whose Place has a Tab opens here, with no Terminal Screen
-  // first: the reconnect runs from this screen, behind the Connection Screen.
+  // first. The Session reconnect runs here even when the page loads directly.
   const [coldStart] = useState(() => (params.reconnect ? { hostId: params.hostId, session: params.session, topicId: params.topicId, reconnect: params.reconnect } : null));
   const opening = useRouteSession(coldStart, 'page', say);
   const kept = useLivePages();
@@ -271,13 +272,17 @@ export default function WebViewScreen() {
     hostName: attach?.hostName ?? opening.hostName,
     session: state?.sessionName ?? opening.session,
   };
-  const cover = coverOf({
+  const sessionCover = coverOf({
     missing: opening.missing,
     lookup: opening.lookup,
     attach: state ? { typing: state.typing, step: state.step, paintedOnce: attach === pageShownFor } : null,
     place,
   });
   const runCoverAction = useCoverAction({ opening, attach, hostId, chooseSession: chooser.chooseSession, say });
+
+  const cover = coldStart ? pageCover(shown.page, sessionCover) : sessionCover;
+  const keyQuestion = coldStart && cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'key-changed'
+    ? coverNotice({ key: 'web-host-key', cover, onAction: runCoverAction }) : null;
 
   const hostName = useHostName(hostId);
   const pageTitle = title || shown.title || shown.page;
@@ -331,7 +336,7 @@ export default function WebViewScreen() {
         />
       )}
       {/* The Events of the Title Sheet and the Edge Drawer, which have no sheet open to say them. */}
-      <NoticeLayer notices={[...chooser.notices, ...raised, ...leftWrites]}>
+      <NoticeLayer notices={noticesOf(keyQuestion, ...chooser.notices, ...raised, ...leftWrites)}>
         {page ? <LivePageHost id={page.id} /> : <View style={styles.fill} />}
         {progress !== null && (
           <View
