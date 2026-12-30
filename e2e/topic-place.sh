@@ -273,11 +273,14 @@ assert last.get("topicId") == topic, f"the Last Place is {last}"
 PY
 [ $? = 0 ] || fail "the Last Place is not $TOPIC"
 slow_link
+hold_link
 RELAYED_BEFORE=$(relayed)
 mac_sized
 on_host "tmux select-window -t '$TOPIC_SESSION:1'"
 agent-device open "$APP" --platform ios --relaunch "${device[@]}" >/dev/null 2>&1
 agent-device wait 'label="Home view"' 25000 >/dev/null || fail "a slow Host kept Home covered"
+agent-device wait absent 'id="connection-screen"' 5000 >/dev/null || fail "the M covered Home"
+release_link
 agent-device wait 'id="hosts-title" label="Hosts"' 15000 >/dev/null || fail "the Host did not recover"
 agent-device wait stable 500 8000 >/dev/null || fail "Home did not settle"
 agent-device is visible 'label="Home view"' >/dev/null || fail "the late answer took Home away"
@@ -311,7 +314,7 @@ press_tab_row "the Title Sheet does not list the Tab again"
 page_on_top "the Web View did not show the page again"
 tabs ""
 agent-device wait 'label="Closed · Open again"' 20000 >/dev/null || fail "the Tab did not report the close"
-agent-device is visible "text="$MARKER"" >/dev/null || fail "closing the Tab removed the page"
+agent-device is visible "text=\"$MARKER\"" >/dev/null || fail "closing the Tab removed the page"
 back_to_home
 open_topic "$TOPIC"
 agent-device wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "the Topic did not open on its Pane"
