@@ -17,7 +17,6 @@ import { speakingAs } from '@/diagnostics/log';
 import { useConversation } from '@/hooks/use-conversation';
 import { openThreadPhoneTab, readThreadParams, threadRoute, type ChatThreadParams } from '@/navigation/chat-thread-route';
 import { NoticeLayer } from '@/components/notice-layer';
-import { noticesOf } from '@/domain/screen-notice';
 import { useHostName } from '@/hooks/use-host-name';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
 import { useSettings } from '@/settings/settings-context';
@@ -89,13 +88,13 @@ export default function ChatThreadScreen() {
       <HeaderTitleButton title={title} hostName={hostName} colors={CHAT_TITLE} testID="thread-title" detailTestID="thread-topic" />
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
       <NoticeLayer
-        notices={conversation === null ? noticesOf(feed.kind === 'waiting' && { kind: 'wait', key: 'chat-thread', title: 'Loading…' }) : [...chat.notices, ...raisedNotices]}
+        notices={raisedNotices}
         style={{ backgroundColor: CHAT_COLOURS.background }}
         testID="chat-thread">
         {params === null ? (
           <Text style={[styles.note, { color: CHAT_COLOURS.secondaryLabel }]}>This sub-agent is not known.</Text>
         ) : conversation === null ? (
-          feed.kind === 'waiting' ? null : (
+          feed.kind === 'waiting' ? <Text style={[styles.note, { color: '#cc8100' }]}>Loading…</Text> : (
             <Text style={[styles.note, { color: CHAT_COLOURS.secondaryLabel }]} testID="chat-thread-waiting">
               The Host cannot show this sub-agent.
             </Text>

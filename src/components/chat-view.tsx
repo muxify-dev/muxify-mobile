@@ -13,20 +13,18 @@ import { activeCounts, chatRows, flattenGroups, groupToolRows, sheetRows, type C
 import type { BackgroundTask, ConversationEntries, EntryThread, Subagent } from '@/chat/conversation';
 import { emptyConversation, type ConversationState } from '@/chat/conversation-store';
 import type { PendingMessage } from '@/chat/pending';
-import { chatAdapterNotice } from '@/chat/adapter-notice';
 import { useOlderEntries, type EntryRead, type OlderEntries } from '@/chat/older-entries';
 import { sayComposerKeys } from '@/composer/say-keys';
 import { CHAT_COLOURS } from '@/constants/app-theme';
-import { hostReadNotice, noticesOf, type ScreenNotice } from '@/domain/screen-notice';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { createScrollWatch } from '@/diagnostics/scroll-watch';
 import { subscribeKeyboard } from '@/hooks/use-keyboard';
-import { useFailureEvent } from '@/hooks/use-failure-event';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 import type { Raise } from '@/hooks/use-raised-notices';
 import { swipeOf } from '@/lib/pan-axis';
 import { systemClock } from '@/lib/clock';
 
+import { ChatReadLine } from './chat-read-line';
 import { ApprovalCard } from './approval-card';
 import { ChatList, type ChatListHandle } from './chat-list';
 import { StatusRow } from './status-row';
@@ -48,7 +46,7 @@ export interface ChatViewProps {
   conversation: ConversationState | null;
   /** The Pane's Pending Messages, drawn after the Entries. None on a thread screen. */
   pending?: readonly PendingMessage[];
-  /** What the screen's NoticeLayer says of this chat, and the read of older Entries behind it: `useChatNotices`. */
+  /** Rows and the read of older Entries. */
   chat: ChatNotices;
   /** When the Status began: the Status row counts from it. Null for a thread, whose Host sends no Status: it has no Status row. */
   statusSince: number | null;
@@ -83,7 +81,7 @@ export interface ChatViewProps {
 
 /** What the screen that holds a Chat View says of it, and the read of the page before its first Entry. */
 export interface ChatNotices {
-  notices: ScreenNotice[];
+  leave: { label: string; onPress: () => void };
   /** The rows of the conversation, before the Tool groups. */
   rows: ChatRow[];
   /** The Host's list of the Pane's sub-agents that the rows read: null while the Host sent none. */
@@ -95,12 +93,6 @@ export interface ChatNotices {
   loading: boolean;
 }
 
-/**
- * The Screen Notices of a Chat View, for the NoticeLayer of the screen that
- * holds it: the Chat Adapter's failure is a Blocker with the way out, a
- * conversation that has not come is a Wait, and a page of older Entries that
- * failed is an Event, because the rows already held still work.
- */
 export function useChatNotices({ conversation: held, subagents: paneSubagents, tasks: paneTasks, pending = NO_PENDING, start = null, read, onOlder, onLeave }: {
   conversation: ConversationState | null;
   /**
@@ -120,21 +112,14 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, t
   onLeave: { label: string; onPress: () => void };
 }): ChatNotices {
   const conversation = held ?? emptyConversation;
-  const { entries, markers, agent, turns, adapterFailure } = conversation;
+  const { entries, markers, agent, turns } = conversation;
   const subagents = paneSubagents === undefined ? conversation.subagents : paneSubagents;
   const tasks = paneTasks === undefined ? conversation.tasks : paneTasks;
   const rows = useMemo(() => chatRows({ entries, markers, agent, subagents, turns }, pending), [entries, markers, agent, subagents, turns, pending]);
   const older = useOlderEntries(conversation, read, onOlder);
-  const olderFailure = useFailureEvent(older.error);
   const loading = start === null && rows.length === 0 && (held === null || conversation.count > 0);
-  const notices = noticesOf(
-    adapterFailure === null ? null : chatAdapterNotice(adapterFailure, onLeave),
-    loading && { kind: 'wait', key: 'chat-loading', title: 'Loading the conversation' },
-    !olderFailure.closed && hostReadNotice({
-      key: 'chat-older', read: older, doing: 'Loading earlier messages', failure: 'event', at: olderFailure.at, onClose: olderFailure.close,
-    }),
-  );
-  return { notices, rows, subagents, tasks, older, loading };
+  return { leave: onLeave, rows, subagents, tasks, older, loading };
+
 }
 
 /**
@@ -149,8 +134,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, t
  * the Pane Swipe, with the Surface's thresholds. The native list draws the
  * rows and keeps the row the user reads still (ADR 0073).
  *
- * What it waits for and why it cannot go on are Screen Notices of the screen
- * that holds it, which `useChatNotices` gives (ADR 0060).
+ * The line above the rows reports a slow or failed read.
  *
  * While the Agent starts (`start`), it says "Starting …" where the rows go;
  * past 15 s it says that the Agent may wait in its terminal, and offers it.
@@ -390,17 +374,22 @@ export function ChatView({
           open={opened}
           place={savedPlaces.get(scrollKey) ?? null}
           swipes={shown && swipe !== null && swipe.swipes}
-          topInset={barHeight}
+          topInset={barHeight + 32}
           shown={shown}
           onEvent={onListEvent}
           style={styles.fill}>
           {/* The Bottom Slot: native places it after the last row. With no row it fills the view, with what
               the view says at the top and the Status row at the bottom. */}
-          <View collapsable={false} style={[styles.slot, column, listed.length === 0 ? [styles.slotFills, { paddingTop: barHeight + 8 }] : null]}>
+          <View collapsable={false} style={[styles.slot, column, listed.length === 0 ? [styles.slotFills, { paddingTop: barHeight + 40 }] : null]}>
             {listed.length === 0 ? <>{empty}<View style={styles.grow} /></> : null}
             {bottom}
           </View>
         </ChatList>
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: barHeight, left: 0, right: 0, backgroundColor: CHAT_COLOURS.background }}>
+          <ChatReadLine read={loading ? { ...older, isPending: true } : older}
+            loading={loading ? 'Loading the conversation' : 'Loading earlier messages…'}
+            adapter={conversation.adapterFailure} leave={chat.leave} />
+        </View>
         {pill}
       </View>
       <WholeEntrySheet whole={whole} />

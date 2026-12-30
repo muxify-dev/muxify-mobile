@@ -1,11 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { useApprovalAnswers } from '@/chat/answer';
 import { parseConversationItem, type Approval } from '@/chat/conversation';
 import { emptyConversation, reduceConversation, type ConversationState } from '@/chat/conversation-store';
-import type { Appearance } from '@/constants/app-theme';
 import { fakeHostServer } from '@/test-support/fake-host-server';
 import { protocolFrames } from '@/test-support/protocol-frames';
 
@@ -33,7 +32,6 @@ const CODEX_TOOL = pinned[4]!;
 const CODEX_QUESTION = pinned[5]!;
 
 const state = (approvals: Approval[]): ConversationState => ({ ...emptyConversation, id: 'c1', agent: 'codex', status: 'blocked', approvals });
-const palette = { secondaryLabel: '#888', destructive: '#f00', toolbarTint: '#fff', controlAccent: '#0af', rowSurface: '#222', separator: '#333' } as Appearance;
 
 describe('heldApproval', () => {
   it('offers a Codex Approval that the terminal waits for, in the Terminal View only', () => {
@@ -59,11 +57,11 @@ describe('the Approval bar', () => {
 
   function Bar() {
     const answers = useApprovalAnswers('host', fake);
-    return <ApprovalBar held={heldApproval('terminal', state([CODEX_TOOL]))!} answers={answers} appearance="dark" palette={palette} />;
+    return <ApprovalBar held={heldApproval('terminal', state([CODEX_TOOL]))!} answers={answers} />;
   }
 
   const answers = () => fake.requests.flatMap((payload) => ('answer' in payload ? [(payload as { answer: Record<string, unknown> }).answer] : []));
-  const answerHere = () => renderer.root.find((node) => node.props.accessibilityLabel === 'Answer here' && typeof node.props.onPress === 'function');
+  const answerHere = () => renderer.root.find((node) => node.props.testID === 'approval-bar-answer-here' && typeof node.props.onPress === 'function');
   const busy = () => renderer.root.findAllByType(ActivityIndicator).length > 0;
   const texts = () => renderer.root.findAllByType(Text).map((node) => [node.props.children].flat().join(''));
   const settle = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
@@ -75,11 +73,11 @@ describe('the Approval bar', () => {
   });
   afterEach(() => act(async () => renderer?.unmount()));
 
-  it('says "Approval open in the Chat View · Answer here", and a tap sends one answer that gives the Approval to the terminal', async () => {
+  it('says "Approval · Answer here", and a tap sends one answer that gives the Approval to the terminal', async () => {
     let finish!: (ok: unknown) => void;
     fake.answer = () => new Promise((resolve) => { finish = resolve; });
     await act(async () => { renderer = create(<Bar />); });
-    expect(texts()).toEqual(['Approval open in the Chat View', 'Answer here']);
+    expect(texts()).toEqual(['Approval · Answer here']);
     expect(busy()).toBe(false);
     await act(async () => answerHere().props.onPress());
     // Pending from the tap's render (ADR 0040), and a second tap sends nothing.
@@ -94,14 +92,10 @@ describe('the Approval bar', () => {
     expect(recorded).toContain('answers Approval 4e5f6a7b (tool) with option terminal');
   });
 
-  it('is one solid line over the terminal: no glass, the row colour behind it, and a title that ends in "…" before it wraps', async () => {
+  it('fits the action on the second line of the title', async () => {
     await act(async () => { renderer = create(<Bar />); });
-    expect(renderer.root.findAll((node) => (node.type as unknown) === 'GlassView')).toHaveLength(0);
-    const bar = renderer.root.find((node) => node.props.testID === 'approval-bar' && typeof node.type === 'string');
-    expect(StyleSheet.flatten(bar.props.style).backgroundColor).toBe(palette.rowSurface);
-    expect(bar.props.accessibilityLabel).toBe('Approval open in the Chat View · Answer here');
-    const title = renderer.root.findAllByType(Text).find((node) => node.props.children === 'Approval open in the Chat View')!;
-    expect(title.props.numberOfLines).toBe(1);
+    expect(answerHere().props.accessibilityLabel).toBe('Approval · Answer here');
+    expect(renderer.root.findByType(Text).props.numberOfLines).toBe(1);
   });
 
   it('says why when the answer fails, and lets the user tap again', async () => {
@@ -109,7 +103,8 @@ describe('the Approval bar', () => {
     await act(async () => { renderer = create(<Bar />); });
     await act(async () => answerHere().props.onPress());
     await settle();
-    expect(texts()).toContain('Not answered: the Host does not have this Approval now. Try again, or answer in the terminal.');
+    expect(texts()).toContain('Approval · Try again');
+    expect(answerHere().props.accessibilityHint).toBe('Not answered: the Host does not have this Approval now. Try again, or answer in the terminal.');
     expect(busy()).toBe(false);
     expect(answerHere().props.disabled).toBe(false);
   });

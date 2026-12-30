@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:ssh
-# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/domain/host-listing.ts` `src/hooks/use-host-reading.ts` `src/ssh/host-listing-feed.ts` `src/topics/host-topics.ts` `src/topics/last-served.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/hooks/use-wait-rule.ts` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts` `src/tmux/link-watch.ts` `src/domain/typing.ts` `src/hooks/use-title-sheet.ts` `src/app/terminal.tsx` `src/browser/tab-edits.ts` `src/outbox/edit-lane.ts` `src/outbox/outbox.ts`
+# e2e proves: `src/domain/host-screen.ts` `src/domain/host-header.ts` `src/domain/paced-steps.ts` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/components/notice-layer.tsx` `src/domain/cover.ts` `src/domain/screen-notice.ts` `src/domain/title-sheet-notice.ts` `src/hooks/use-host-listing.ts` `src/domain/host-listing.ts` `src/hooks/use-host-reading.ts` `src/ssh/host-listing-feed.ts` `src/topics/host-topics.ts` `src/topics/last-served.ts` `src/topics/saved-listings.ts` `src/hooks/use-raised-notices.ts` `src/hooks/use-cover-action.ts` `src/hooks/use-wait-rule.ts` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx` `src/ssh/failures.ts` `src/ssh/host-connections.ts` `src/tmux/disconnect-reason.ts` `src/tmux/link-watch.ts` `src/domain/typing.ts` `src/hooks/use-title-sheet.ts` `src/app/terminal.tsx` `src/browser/tab-edits.ts` `src/outbox/edit-lane.ts` `src/outbox/outbox.ts` `src/hooks/use-terminal-status.ts` `src/components/terminal-result.tsx`
 #
 # One fault, one Try again: a Host that the phone cannot reach is one Host
 # Problem, and each screen shows it once. Runs against a sandboxed Muxify on
@@ -89,17 +89,8 @@ echo "ok: Try now reads the Host again and shows Session 0"
 echo "2/5  Terminal Screen and Title Sheet after the link drops"
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 ad wait 'id="pane-command"' 20000 >/dev/null 2>&1 || fail "Session 0 never attached"
-stop_sshd
-# A link that was up and is lost is the Link Watch's (R9): nothing shows for the Grace Time (10 s), then a Wait, and no Blocker.
-ad is exists 'id="notice-wait"' >/dev/null 2>&1 && fail "a Wait shows before the Grace Time has passed"
-ad wait 'id="notice-wait"' 30000 >/dev/null 2>&1 || fail "no Wait after the Grace Time of a lost link"
-ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers a link that can still come back"
-# Give a late Retry button time to show.
-ad wait 3000 >/dev/null 2>&1
-snap=$(ad snapshot 2>/dev/null)
-echo "$snap" | grep -E 'Reconnecting|Could not reach|\[button\]' | sed 's/^/     /'
-[ "$(count Retry "$(grep '\[button\]' <<<"$snap")")" = 0 ] || fail "the Terminal Screen has a Retry button"
-echo "ok: the Wait shows after the Grace Time, no Blocker, no Retry"
+. "$(dirname "$0")/host-problem/stages.sh"
+check_stages stop_sshd
 
 # R10: the content stays usable while the link is down. Nothing dims or locks it.
 ad is exists 'id="notice-dimmed"' >/dev/null 2>&1 && fail "the content is dimmed while the link is down"
@@ -123,13 +114,12 @@ echo "3/5  Home under the Host Problem: the rows stay, and a tap opens the Attac
 ad press 'role=button label="Close Choose"' >/dev/null 2>&1
 ad wait 'id="header-title"' 8000 >/dev/null 2>&1 || fail "the Title Sheet never closed"
 back_to_home
-# The time in the Terminal and Title Sheet counts toward the same outage.
-ad wait 'label="Dev Host not answering"' 30000 >/dev/null 2>&1 || fail "Home did not reach the second stage"
+ad wait 'label="No answer · Try now"' 30000 >/dev/null 2>&1 || fail "Home does not say the Host Problem"
 ad wait 'label="Session 0"' 10000 >/dev/null 2>&1 || fail "the rows left Home under the Host Problem"
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
 # The tap opens the Terminal Screen at once. Its Attach was up before the sshd stopped, so the Link Watch still tries it
 # again, and says so with its Wait. No Blocker: only a refusal is one (R9).
-ad wait 'id="notice-wait"' 30000 >/dev/null 2>&1 || fail "a tap on a row under a Host Problem showed no Wait of its Attach"
+ad wait 'id="header-doing"' 30000 >/dev/null 2>&1 || fail "a tap on a row under a Host Problem showed no Wait of its Attach"
 ad is exists 'id="notice-blocker"' >/dev/null 2>&1 && fail "a Blocker covers an Attach that the Link Watch still tries again"
 back_to_home
 ad is exists 'label="Session 0"' >/dev/null 2>&1 || fail "the row went after a tap on it under a Host Problem"
@@ -140,9 +130,9 @@ ad wait 'id="pane-command"' 30000 >/dev/null 2>&1 || fail "a tap on the row afte
 echo "ok: a tap on the row opens the Session once the Host answers"
 # The Link Watch tries again by itself: the Wait shows after the Grace Time, and goes when the sshd is back (R9, N5).
 stop_sshd
-ad wait 'id="notice-wait"' 40000 >/dev/null 2>&1 || fail "no Wait after the link of the open Session dropped"
+ad wait 'id="header-doing"' 40000 >/dev/null 2>&1 || fail "no Wait after the link of the open Session dropped"
 start_sshd
-ad wait absent 'id="notice-wait"' 90000 >/dev/null 2>&1 || fail "the Wait stayed after the sshd came back"
+ad wait absent 'id="header-doing"' 90000 >/dev/null 2>&1 || fail "the Wait stayed after the sshd came back"
 ad is exists 'id="pane-command"' >/dev/null 2>&1 || fail "the Session is not on screen after the link came back"
 echo "ok: the Wait went when the link came back, with no tap"
 stop_sshd
@@ -200,12 +190,12 @@ typed() { on_host "tmux capture-pane -t 0 -p -J" | tr -d '\n' | grep -q 'zqx'; }
 stop_sshd
 ad type "zqx" >/dev/null 2>&1
 # A key that waits for the link says so at once, inside the Grace Time.
-ad wait 'id="notice-wait"' 8000 >/dev/null 2>&1 || fail "no Wait for the keys that wait for the link"
+ad wait 'id="header-doing"' 8000 >/dev/null 2>&1 || fail "no Wait for the keys that wait for the link"
 typed && fail "the keys reached the Pane through a link that is down"
 ad is exists 'id="notice-dimmed"' >/dev/null 2>&1 && fail "the content is dimmed while the keys wait"
 start_sshd
 wait_until 90 "the keys that waited in the Lane to reach the Pane" typed || fail "the keys typed while the link was down never reached the Pane"
-ad wait absent 'id="notice-wait"' 60000 >/dev/null 2>&1 || fail "the Wait stayed after the keys went"
+ad wait absent 'id="header-doing"' 60000 >/dev/null 2>&1 || fail "the Wait stayed after the keys went"
 echo "ok: keys typed while the link was down waited, and reached the Pane when it was back"
 
 WINDOW=$(on_host "tmux display-message -p -t 0 '#{window_id}'")

@@ -1,3 +1,4 @@
+import { TerminalResultSheet, useTerminalResult } from '@/components/terminal-result';
 import { useReopenHere } from '@/hooks/use-host-entry';
 import { PageStatusTitle } from '@/components/page-status-title';
 import { LoadingPass, PaneLoading, usePaneLoading } from '@/components/pane-loading';
@@ -9,7 +10,7 @@ import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Na
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -18,7 +19,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApprovalBar, heldApproval } from '@/components/approval-bar';
 import { NoticeLayer } from '@/components/notice-layer';
-import { Presence } from '@/components/presence';
 import { TrackpadScroll, TrackpadSwipe } from '@/components/trackpad-scroll';
 import type { TrackpadTarget } from '@/lib/trackpad-gesture';
 import { ConnectionScreen } from '@/components/connection-screen';
@@ -54,7 +54,7 @@ import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
 import { coverNotice, coverOf } from '@/domain/cover';
 import { takesKeys } from '@/domain/typing';
-import { linkNotice } from '@/tmux/link-watch';
+import { useTerminalStatus } from '@/hooks/use-terminal-status';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
 import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard } from '@/domain/keyboard';
 import { useCardWrites } from '@/hooks/use-card-writes';
@@ -1524,18 +1524,23 @@ export default function TerminalScreen() {
     copy: inputNoticeCopy({ kind: 'lost', ...loss, paste: false, paneId: activePaneId }, activePaneId),
     onDiscard: move.dismiss, onCompose: move.dismiss, onSend: move.dismiss, onClose: move.dismiss,
   });
-  const notices = noticesOf(
+  const status = useTerminalStatus(hostId, place.hostName, state?.link, cover, runCoverAction, actionWaits);
+  const ended = cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'session-ended';
+  const keyChanged = cover.kind === 'content' && cover.says.kind === 'failure' && cover.says.failure.stop === 'key-changed';
+  const result = useTerminalResult(noticesOf(
     switchNotice,
-    coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
-    state && !state.heldPick && attach && linkNotice(state.link, systemClock.now(), actionWaits, { host: place.hostName, onTryNow: attach.reconnect }),
     cover.kind !== 'connection-screen' && heldNotice,
     attach && !((moving || cover.kind === 'connection-screen') && state?.trouble?.text === BUSY) && troubleNotice(state?.trouble ?? null, attach.dismissTrouble),
     ...raisedNotices,
+  ), [hostId, sessionName, activePaneId]);
+  const line = state?.keyChanged || ended ? status : result.line ?? status;
+  // A write can finish after the form or row that started it has gone.
+  const notices = noticesOf(
+    keyChanged && coverNotice({ key: 'cover', cover, onAction: runCoverAction }),
     ...leftWrites,
     ...topicWrites.notices,
     ...chooser.notices,
     saveNotice,
-    ...(chatLayer?.shown ? chat.notices : []),
   );
 
   const panes = mountedSlots.map((slot) => (
@@ -1588,7 +1593,8 @@ export default function TerminalScreen() {
   return (
     <TerminalHeader
       hostName={hostName}
-      title={headerTitle}
+      title={headerTitle && line && !state?.heldPick ? { ...headerTitle, notice: line } : headerTitle}
+      approval={held && !state?.keyChanged && !state?.heldPick && !ended ? <ApprovalBar held={held} answers={answers} /> : null}
       statusTitle={settled && state ? (
         <PageStatusTitle title={topic?.label ?? state.sessionName} {...settled} onTitle={openTitleSheet} />
       ) : null}
@@ -1809,12 +1815,6 @@ export default function TerminalScreen() {
             />
           ) : null}
 
-          <View style={[styles.top, styles.barArea]} pointerEvents="box-none">
-            <Presence shown={held !== null}>
-              {held ? <ApprovalBar held={held} answers={answers} appearance={appearance} palette={chrome} /> : null}
-            </Presence>
-          </View>
-
           <EdgeGrip
             enabled={!selecting && !sheetOpen}
             actions={gripActions}
@@ -1825,6 +1825,7 @@ export default function TerminalScreen() {
           />
         </NoticeLayer>
 
+        <TerminalResultSheet result={result.result} close={result.close} />
         <PickerSheet
           title="Panes"
           isPresented={picker.open}
@@ -1845,6 +1846,7 @@ export default function TerminalScreen() {
 
         {composerShown && attach && activePaneId ? (
           <ComposerPanel
+            chooseSession={ended ? () => runCoverAction('choose-session') : undefined}
             key={`${attach.hostId}:${activePaneId}`}
             docked={chatShown}
             sendOff={sendOff}
@@ -1864,7 +1866,14 @@ export default function TerminalScreen() {
             }}
           />
         ) : null}
-        {plan.keyRow && !chatShown ? <KeyRow
+        {plan.keyRow && !composerShown && ended ? (
+          <View style={{ paddingBottom: plan.clearance.bottom, backgroundColor: chrome.background }}>
+            <Pressable testID="choose-session" accessibilityRole="button" onPress={() => runCoverAction('choose-session')}
+              style={{ height: KEY_ROW_HEIGHT, justifyContent: 'center', alignItems: 'center' }}>
+              <Text style={{ color: chrome.controlAccent }}>Ended · Choose a Session</Text>
+            </Pressable>
+          </View>
+        ) : plan.keyRow && !chatShown ? <KeyRow
           key={JSON.stringify([hostId, sessionName, activePaneId])}
           quickActions={quickActions}
           onQuickAction={pickQuickAction}
@@ -2708,16 +2717,5 @@ const styles = StyleSheet.create({
   /** Laid out and measuring, but not seen, not touched and not read out. */
   unseen: {
     opacity: 0,
-  },
-  /** The last content at about 40%: the terminal's own background over it. */
-  top: {
-    position: 'absolute',
-    // Inset from the sides as far as the Key Row is from the bottom.
-    left: 8,
-    right: 8,
-    gap: 8,
-  },
-  barArea: {
-    top: 8,
   },
 });

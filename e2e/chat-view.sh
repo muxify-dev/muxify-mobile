@@ -209,7 +209,7 @@ trace_stop() {
 
 # A one-finger drag: where it starts, how far it goes, how long. It returns when the screen stops moving.
 drag() {
-  agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" "${DEVICE_ARGS[@]}" >/dev/null || fail "pan failed at $1 $2"
   wait_until 10 "the screen to stop moving after a drag" settled
 }
 
@@ -513,7 +513,7 @@ long_steps() {
   kill -STOP $server
   fling_up_to "Bash echo LONG-404, 13 B" 20 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
   # The ask goes when the oldest row mounts, which can come a moment after the scroll that reached it.
-  if until_true 'exists "id=\"notice-wait\""' 10; then
+  if until_true 'exists "id=\"chat-reading\""' 10; then
     shot chat-older
     echo "the progress line shows at the top while the page is on its way"
   else
@@ -525,7 +525,7 @@ long_steps() {
   # than 60 s can hang xctrace as it stops.
   trace_start page 60
   kill -CONT $server
-  until_true '! exists "id=\"notice-wait\""' 15 || fail "the page before Entry 404 did not come"
+  until_true '! exists "id=\"chat-reading\""' 15 || fail "the page before Entry 404 did not come"
   # The page mounts above the row in view and the list keeps the row's place: measure when nothing moves.
   wait_until 10 "the list to stop moving after the page" settled || fail "the list did not stop moving after the page came"
   read -r y1 _ <<<"$(row_top "Bash echo LONG-404, 13 B")"
@@ -737,8 +737,9 @@ echo "ok: a Send after the 5 KB answer shows its Pending Message on screen"
 
 echo "== 5b Scroll logging writes the Chat View's scroll lines, and no row text"
 STEP_START_MS=$(python3 -c 'import time; print(int(time.time() * 1000) - 60000)')
-out=$(agent-device scroll up 0.5 "${DEVICE_ARGS[@]}" 2>&1) || { echo "$out"; fail "could not drag the Chat View up"; }
-agent-device scroll down 0.5 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not drag the Chat View down"
+# The keyboard is up. Start both drags in the transcript above the Composer.
+drag 200 200 0 200 || fail "could not drag the Chat View up"
+drag 200 400 0 -200 || fail "could not drag the Chat View down"
 until_true 'scroll_lines | grep -q "^chat .* drag end at "' 8 || { scroll_lines | tail -20; fail "no drag lines from the Chat View in the saved Log"; }
 scroll_lines | grep -q "^chat .* drag begin at " || fail "the saved Log has a drag end but no drag begin"
 scroll_lines | grep -q "^chat .* scrollToOffset 0 asked by pending message$" || { scroll_lines | tail -20; fail "the Send's scroll to the bottom has no line"; }
@@ -1014,6 +1015,7 @@ for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
 PY
 )"
 [ -n "${sh:-}" ] || fail "no scroll area in the Chat View on its side"
+echo "landscape scroll area $sx $sy $sw $sh"
 before=$(layout)
 # 30 points from the left edge: outside the 720 point reading column, and outside the 24 point band of the Back Swipe.
 drag 30 "$((sy + sh / 4))" 0 "$((sh / 2))" 500

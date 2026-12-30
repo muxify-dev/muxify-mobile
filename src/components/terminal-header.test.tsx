@@ -114,3 +114,18 @@ it('uses the second title line for a closed Window', async () => {
   expect(lines()).toEqual(['api', 'logs is closed']);
   expect(renderer.root.findByProps({ testID: 'header-pick' }).props.style).toContainEqual({ backgroundColor: '#ffc9c5' });
 });
+
+it('keeps Try now separate from the Session chooser', async () => {
+  const onTitle = jest.fn(), retry = jest.fn();
+  const title: HeaderTitle = { kind: 'session', session: 'work', program: 'zsh',
+    notice: { kind: 'problem', key: 'host', text: 'No answer · Try now', at: 0,
+      more: { title: 'No answer', actions: [{ id: 'try-now', label: 'Try now', onPress: retry }] } } };
+  await act(async () => { renderer = create(<HeaderTitleButton title={title} colors={colors} onTitle={onTitle} />); });
+  const button = renderer.root.findByProps({ testID: 'header-doing' });
+  expect(button.props.accessibilityLabel).toBe('No answer · Try now');
+  button.props.onPress();
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(onTitle).not.toHaveBeenCalled();
+  renderer.root.findByProps({ testID: 'header-title' }).props.onPress();
+  expect(onTitle).toHaveBeenCalledTimes(1);
+});

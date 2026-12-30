@@ -47,10 +47,11 @@ const ROUND_MARGIN = 4;
  * it while Compose has it open. It is the same Draft, so text started in one
  * view is there in the other.
  */
-export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null, stop = null, onKeyboardUser, onWantsFocusAgain }: {
+export function ComposerPanel({ chooseSession, composer, paneId, connected, held: heldKeys, onHeld, palette, appearance, inputRef, docked = false, sendOff = null, conversation = null, stop = null, onKeyboardUser, onWantsFocusAgain }: {
   composer: Composer;
   paneId: string;
   connected: boolean;
+  chooseSession?: () => void;
   /** The Pane's held keys, which can hold this Draft's message. Null when the Pane holds none. */
   held: InputNoticeCopy | null;
   onHeld(action: 'send' | 'compose' | 'discard'): void;
@@ -186,7 +187,12 @@ export function ComposerPanel({ composer, paneId, connected, held: heldKeys, onH
       ))}
     </ScrollView>
   ) : null;
-  const input = (
+  const input = chooseSession && !draft.text ? (
+    <Pressable testID="choose-session" accessibilityRole="button" onPress={chooseSession}
+      style={[styles.input, { height: inputHeight, justifyContent: 'center' }]}>
+      <Text numberOfLines={1} style={{ color: palette.controlAccent }}>Ended · Choose a Session</Text>
+    </Pressable>
+  ) : (
     <ComposerInput
       ref={inputRef}
       style={[styles.input, { height: inputHeight }]}

@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { ActivityIndicator, PlatformColor, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { HeaderBand } from '@/components/header-band';
@@ -42,6 +42,7 @@ export type OptionsItem =
 
 export interface TerminalHeaderProps {
   statusTitle?: ReactNode;
+  approval?: ReactNode;
   /** Starts the title's second line. Undefined while one Host is shown (ADR 0111). */
   hostName?: string;
   /** Null before anything is attached: the header then has no title to show. */
@@ -73,6 +74,7 @@ export interface TerminalHeaderProps {
 /** The Header, and the content area below it. */
 export function TerminalHeader({
   statusTitle,
+  approval,
   hostName,
   title,
   terminal,
@@ -91,7 +93,7 @@ export function TerminalHeader({
   return (
     <HeaderBand color={band}>
       <Stack.Screen options={{ headerTintColor: tint }} />
-      {statusTitle ?? <HeaderTitleButton title={title} hostName={hostName} colors={titleColours} onTitle={onTitle} />}
+      {statusTitle ?? <HeaderTitleButton approval={approval} title={title} hostName={hostName} colors={titleColours} onTitle={onTitle} />}
       <Stack.Toolbar placement="right">
         {/* The icon names the view the tap goes to: `>_` in the Chat View, a speech bubble in the Terminal View. */}
         {view === null ? null : (
@@ -125,7 +127,7 @@ export const CHAT_TITLE: TitleColors = { foreground: CHAT_COLOURS.label, dim: CH
  * the Web View's, so that the way to the Title Sheet is the same on both.
  * `detailTestID` names the dim line's first part: the Pane's program, the Web View's page, or a sub-agent's Topic.
  */
-export function HeaderTitleButton({ title, hostName, colors, onTitle, testID = 'header-title', detailTestID = 'pane-command' }: {
+export function HeaderTitleButton({ approval, title, hostName, colors, onTitle, testID = 'header-title', detailTestID = 'pane-command' }: {
   title: HeaderTitle | null;
   hostName?: string;
   colors: TitleColors;
@@ -133,10 +135,33 @@ export function HeaderTitleButton({ title, hostName, colors, onTitle, testID = '
   onTitle?: () => void;
   testID?: string;
   detailTestID?: string;
+  approval?: ReactNode;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const opens = onTitle !== undefined;
   const notice = title?.notice;
+  if (title && (approval || (notice && notice.kind !== 'pick' && notice.kind !== 'pick-failed'))) {
+    const action = notice?.kind === 'problem' ? notice.more.actions[0] : undefined;
+    const color = PlatformColor(notice?.kind === 'problem' ? 'systemRed' : notice?.kind === 'busy' ? 'systemOrange' : 'systemBlue');
+    return (
+      <Stack.Title asChild>
+        <View style={[styles.title, { maxWidth: windowWidth / 2 }]}>
+          <Pressable onPress={onTitle} accessibilityRole="button" accessibilityLabel="Open Terminal chooser"
+            testID={testID} style={styles.nameRow}>
+            <TitleName title={title} terminal={colors} chevron={opens} />
+          </Pressable>
+          {approval ?? (notice && <Pressable testID="header-doing" accessibilityRole={action ? 'button' : 'text'}
+            accessibilityLabel={notice.text} disabled={!action || action.disabled} onPress={action?.onPress}
+            style={styles.detail}>
+            {notice.kind === 'busy' && <ActivityIndicator size="small" color={color} style={styles.doing} />}
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={[styles.program, { color }]}>
+              {notice.text}
+            </Text>
+          </Pressable>)}
+        </View>
+      </Stack.Title>
+    );
+  }
   if (title && (notice?.kind === 'pick' || notice?.kind === 'pick-failed')) {
     const waiting = notice.kind === 'pick';
     return (
@@ -209,18 +234,10 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, styles.hostName, { color: terminal.dim }]} testID="header-host">
               {hostName}
             </Text>
-            {title.notice === undefined && detail === null && session === null ? null : dot}
+            {detail === null && session === null ? null : dot}
           </>
         )}
-        {title.notice === undefined ? null : (
-          <>
-            {title.notice.kind === 'busy' && <ActivityIndicator size="small" color={terminal.dim} style={styles.doing} />}
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, { color: terminal.dim }]} testID="header-doing">
-              {title.notice.text}
-            </Text>
-          </>
-        )}
-        {title.notice !== undefined || detail === null ? null : (
+        {detail === null ? null : (
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
@@ -231,7 +248,7 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
         )}
         {session === null ? null : (
           <>
-            {title.notice === undefined && detail === null ? null : dot}
+            {detail === null ? null : dot}
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}

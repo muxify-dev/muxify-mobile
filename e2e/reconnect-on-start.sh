@@ -85,6 +85,22 @@ tmux new-session -d -s "$SESSION-ends" || exit 1
 set_key "$RECORDS" lastPlace "{\"hostId\": \"$host\", \"session\": \"$SESSION-ends\", \"topicId\": null}"
 # The two replays share the open app. Separate test runs would relaunch it after the Session ended.
 agent-device replay --state-dir "$driver" --session reconnect ./e2e/session-ends-open.ad "${device[@]}" || exit 1
+evidence=${MUXIFY_E2E_EVIDENCE:-$ROOT/reconnect.failure}
+shots=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
+mkdir -p "$shots" || exit 1
+reconnect_driver() {
+  agent-device "$@" --state-dir "$driver" --session reconnect "${device[@]}"
+}
+capture_session() {
+  reconnect_driver wait stable 500 8000 >/dev/null || fail "Session did not settle"
+  reconnect_driver snapshot --json >"$shots/$1.json" || fail "no tree for $1"
+  xcrun simctl io "${MUXIFY_E2E_DEVICE:-${SIMULATOR_UDID:?}}" screenshot "$shots/$1.png" || fail "no picture for $1"
+}
+tmux send-keys -t "$SESSION-ends" 'for n in {1..100}; do printf "\033[38;2;0;255;255mkept row %03d\033[0m\n" "$n"; done' Enter || fail "could not draw the rows"
+capture_session live
 tmux kill-session -t "$SESSION-ends" || exit 1
+reconnect_driver wait 'id="choose-session"' 15000 || fail "no choice after Session ended"
+capture_session ended
+cat e2e/lib/Screen.swift e2e/lib/Ended.swift | swift - "$shots" || fail "ended Session changed the Pane"
 agent-device replay --state-dir "$driver" --session reconnect ./e2e/session-ended.ad "${device[@]}" || exit 1
 echo "Reconnect on start: all suites passed"

@@ -224,14 +224,13 @@ for run in $(seq 10); do
   ms=$(poll bar_up 2 "$HOOK_START") || fail "run $run: no bar within 2 s of the hook's start"
   trace_stop
   bars="$bars $ms"
-  words_of approval-bar | grep -qF "Approval open in the Chat View · Answer here" || fail "the bar says '$(words_of approval-bar)'"
+  words_of approval-bar-answer-here | grep -qF "Approval · Answer here" || fail "the bar says '$(words_of approval-bar-answer-here)'"
   [ -f "$HOOKS/bar-$run.exit" ] && fail "run $run: the hook did not wait while the other client held it"
   if [ "$run" = 1 ]; then
-    # The bar lies over the terminal's top rows: it must not take rows, which would resize the Pane for every client.
+    # The title must not take a row from the Pane.
     [ "$(pane_size)" = "$SIZE_BEFORE" ] || fail "the bar changed the Pane's size from $SIZE_BEFORE to $(pane_size)"
     shot answer-here-bar
-    # Lines as wide as the Pane in the top rows, under the bar: its solid background hides them, and its title
-    # stays one line.
+    # Wide lines must stay visible under the Header.
     cols=${SIZE_BEFORE%x*}
     { printf '\033[H'; for line in 1 2 3; do printf '%*s\r\n' "$cols" '' | tr ' ' "$line"; done; } >"$(tmux display -p -t "$PANE_KITE" '#{pane_tty}')"
     sleep 1
