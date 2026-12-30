@@ -33,7 +33,7 @@ open_sheet() {
   ad wait stable 500 8000 >/dev/null
 }
 close_sheet() {
-  ad press 'label="Close Choose"' >/dev/null
+  ad press 'role=button label="Close Choose"' >/dev/null
   ad wait absent 'label="Close Choose"' 8000 >/dev/null
   ad wait stable 500 8000 >/dev/null
 }
@@ -53,7 +53,7 @@ cat e2e/lib/Screen.swift e2e/host-problem/appearance.swift | swift - "$SHOTS" tr
 open_sheet
 ad wait 'label="No answer · Try now"' 10000 >/dev/null || fail "no retry in Choose"
 sheet_picture unavailable
-ad press 'label="No answer · Try now"' >/dev/null
+ad press 'role=button label="No answer · Try now"' >/dev/null
 ad wait 'label="Trying now…"' 3000 >/dev/null || fail "no progress in Choose"
 sheet_picture trying
 cat e2e/lib/Screen.swift e2e/lib/TitleSheet.swift | swift - "$pictures"

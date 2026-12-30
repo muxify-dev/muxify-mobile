@@ -11,6 +11,7 @@ struct Tree: Decodable {
     let data: Snapshot
     struct Snapshot: Decodable { let nodes: [Node] }
     struct Node: Decodable {
+        let type: String?
         let identifier: String?
         let label: String?
         let rect: Frame?
