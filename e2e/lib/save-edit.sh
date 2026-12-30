@@ -55,8 +55,9 @@ if [ "${MUXIFY_E2E_REAL_SSH:-0}" != 1 ] && declare -F link_fault >/dev/null; the
   link_fault on connection.slow '{"waitMs":6000}'
 fi
 tap Save
-capture saving 'Saving…'
+ad wait 'role=button label="Saving…"' 5000
 ad type T
+capture saving 'Saving…'
 phase refuse
 if [ "$simulated" = yes ]; then link_fault off connection.slow; fi
 capture edited Save
