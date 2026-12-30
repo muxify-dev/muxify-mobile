@@ -113,7 +113,8 @@ export function reasonForAttachFailure(error: unknown): DisconnectReason {
 
   if (
     text.includes('not found') ||
-    text.includes('no such file') ||
+    // A stopped server can leave no socket. tmux itself reported the missing file.
+    (text.includes('no such file') && !text.includes('error connecting to')) ||
     text.includes('permission denied') ||
     text.includes('not executable')
   ) {
