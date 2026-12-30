@@ -253,13 +253,18 @@ class IosScriptsTest(unittest.TestCase):
         shutil.copy(SCRIPTS/'ios-scripts', self.copies/'ios-scripts')
         for name in ('ios-testflight', 'ios-testflight.mk'):
             (self.copies/name).touch()
+        self.makefile = self.copies.parent/'Makefile'
+        self.makefile.write_text('include scripts/ios-install.mk\ninclude scripts/ios-testflight.mk\n')
 
     def run_script(self, *args, source=None):
         return subprocess.run([str(self.copies/'ios-scripts'), *args], capture_output=True, text=True, timeout=30,
                               env={**os.environ, 'IOS_SCRIPTS_FROM': str(source or self.originals)})
 
-    def test_update_fills_the_files_that_the_repo_has_and_then_check_passes(self):
-        self.assertEqual(self.run_script('check').returncode, 1)
+    def test_update_fills_and_adds_every_file_and_then_check_passes(self):
+        result = self.run_script('check')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('ios-install is missing', result.stderr)
+        self.assertFalse((self.copies/'ios-install').exists())
         result = self.run_script('update')
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = (self.copies/'ios-testflight').read_text().splitlines()
@@ -268,7 +273,27 @@ class IosScriptsTest(unittest.TestCase):
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[2:], original[2:])
         self.assertTrue(os.access(self.copies/'ios-testflight', os.X_OK))
-        self.assertFalse((self.copies/'ios-install').exists())
+        self.assertTrue(os.access(self.copies/'ios-install', os.X_OK))
+        self.assertEqual(self.run_script('check').returncode, 0)
+
+    def test_a_file_that_the_makefile_does_not_include_fails_the_check(self):
+        self.makefile.write_text('include scripts/ios-testflight.mk\n')
+        line = 'The Makefile does not have this line yet: include scripts/ios-install.mk'
+        result = self.run_script('update')
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(line, result.stderr)
+        self.assertNotIn('scripts/ios-testflight.mk', result.stderr)
+        result = self.run_script('check')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(line, result.stderr)
+
+    def test_one_update_adds_a_file_that_only_the_newest_ios_scripts_knows(self):
+        newest = self.originals/'ios-scripts'
+        newest.write_text(newest.read_text().replace('FILES=(', 'FILES=(ios-new '))
+        (self.originals/'ios-new').write_text('#!/bin/bash\n# ios-new 1 - the original\n')
+        result = self.run_script('update')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.copies/'ios-new').exists())
         self.assertEqual(self.run_script('check').returncode, 0)
 
     def test_check_names_a_changed_copy_and_changes_nothing(self):

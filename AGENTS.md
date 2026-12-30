@@ -22,7 +22,7 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 ## Shared iOS scripts
 
-`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files and `scripts/ios-scripts` are the originals. Other public repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. So keep each one free of anything about Muxify, and add a line to its test when you change it.
+`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files and `scripts/ios-scripts` are the originals. Other public repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. `update` also adds each shared file that a repository lacks. So keep each one free of anything about Muxify, and add a line to its test when you change it.
 
 ## Before merge
 
