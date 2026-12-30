@@ -13,4 +13,4 @@ let action = ended.frame("choose-session")
 guard action.minY >= pane.maxY - 1 else { fail("the action covers the Pane") }
 let ink = ended.matching(action) { r, g, b in r < 75 && g > 90 && g < 185 && b > 200 }
 guard ink.count > 100 else { fail("the action is not blue") }
-print("PASS: ended Session kept \\(text.count - missing) text pixels and a blue action below the Pane")
+print("PASS: ended Session kept \(text.count - missing) text pixels and a blue action below the Pane")
