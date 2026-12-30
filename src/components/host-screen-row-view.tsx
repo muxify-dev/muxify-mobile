@@ -61,7 +61,9 @@ function IconSlot({ busy, symbol, color }: { busy: boolean; symbol: SFSymbol; co
 /** VoiceOver says whether a row that opens and closes is open, as it does for a disclosure row. */
 const openState = (opened: boolean) => accessibilityValue(opened ? 'Expanded' : 'Collapsed');
 /** The state of the row's Host as VoiceOver's value of the row: its label stays as it is. */
-const spokenState = (status: HostStatus | undefined) => (status === undefined ? [] : [accessibilityValue(statusSpoken(status))]);
+const spokenState = (status: HostStatus | undefined, opening?: boolean) => opening
+  ? [accessibilityValue('Opening…')]
+  : (status === undefined ? [] : [accessibilityValue(statusSpoken(status))]);
 
 function MarkSlot({ mark, palette }: { mark: Mark | null; palette: Appearance }) {
   return <ZStack modifiers={ROW_ICON}>{mark === null ? null : <MarkImage mark={mark} palette={palette} />}</ZStack>;
@@ -266,7 +268,7 @@ export function HostScreenRowView({
       const card = (
         <Button
           onPress={() => actions.onOpenTopic(row)}
-          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName)), ...(waiting ? [accessibilityValue('Waiting for link · Cancel')] : spokenState(status))]}>
+          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName)), ...(waiting ? [accessibilityValue('Waiting for link · Cancel')] : spokenState(status, actions.opening?.topic === row.id))]}>
           <HStack
             spacing={12}
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
@@ -309,7 +311,7 @@ export function HostScreenRowView({
       const card = (
         <Button
           onPress={() => actions.onOpenBoardSession?.(row)}
-          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
+          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status, !actions.opening?.topic && actions.opening?.session === row.name)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(dormant ? 0.5 : 1)]}>
             <IconSlot
               busy={busy}
@@ -621,7 +623,7 @@ function SessionRowView({
   const line = (
     <Button
       onPress={onPress}
-      modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status)]}>
+      modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status, opening)]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
         <IconSlot busy={busy} symbol="terminal" color={palette.rowIcon} />
         <VStack spacing={2} alignment="leading">
