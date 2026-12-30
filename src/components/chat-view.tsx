@@ -385,7 +385,7 @@ export function ChatView({
             {bottom}
           </View>
         </ChatList>
-        <View style={{ position: 'absolute', top: barHeight, left: 0, right: 0, backgroundColor: CHAT_COLOURS.background }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: barHeight, left: 0, right: 0, backgroundColor: CHAT_COLOURS.background }}>
           <ChatReadLine read={loading ? { ...older, isPending: true } : older}
             loading={loading ? 'Loading the conversation' : 'Loading earlier messages…'}
             adapter={conversation.adapterFailure} leave={chat.leave} />

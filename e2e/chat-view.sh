@@ -209,7 +209,7 @@ trace_stop() {
 
 # A one-finger drag: where it starts, how far it goes, how long. It returns when the screen stops moving.
 drag() {
-  agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+  agent-device gesture pan "$1" "$2" "$3" "$4" "${5:-300}" "${DEVICE_ARGS[@]}" >/dev/null || fail "pan failed at $1 $2"
   wait_until 10 "the screen to stop moving after a drag" settled
 }
 
@@ -1015,6 +1015,7 @@ for n in json.load(open(sys.argv[1]))["data"]["nodes"]:
 PY
 )"
 [ -n "${sh:-}" ] || fail "no scroll area in the Chat View on its side"
+echo "landscape scroll area $sx $sy $sw $sh"
 before=$(layout)
 # 30 points from the left edge: outside the 720 point reading column, and outside the 24 point band of the Back Swipe.
 drag 30 "$((sy + sh / 4))" 0 "$((sh / 2))" 500
