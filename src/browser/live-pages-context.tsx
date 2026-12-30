@@ -334,7 +334,7 @@ function useWebProxy(hostId: string): { id: string; port: number } | null | unde
  */
 function KeptPage({ page, view }: { page: LivePage; view: PageViewState }) {
   const proxy = useWebProxy(page.hostId);
-  // The first result selects the data store.
+  // Use the Host’s store even if its proxy cannot listen yet.
   if (proxy === undefined) return null;
   return <ProxiedPage page={page} view={view} proxy={proxy} />;
 }
@@ -357,7 +357,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
       <WebView
         ref={(webView) => view.bind(webView)}
         source={{ uri: start.page }}
-        proxy={proxy ?? undefined}
+        proxy={proxy ?? { id: page.hostId, port: 0 }}
         style={[styles.fill, { backgroundColor: firstLoadEnded ? palette.background : 'transparent' }]}
         pullToRefreshEnabled
         injectedJavaScript={SEND_TITLE}

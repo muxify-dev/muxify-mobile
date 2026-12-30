@@ -74,7 +74,7 @@ index 7f5c24d6e2cfb26eddbc513bf17a81c24a7273e2..85cfb84b218f47ad85f3a28782ebc435
 +  digest[8] = (digest[8] & 0x3F) | 0x80;
 +  NSUUID *identifier = [[NSUUID alloc] initWithUUIDBytes:digest];
 +  WKWebsiteDataStore *store = [WKWebsiteDataStore dataStoreForIdentifier:identifier];
-+  [self configureProxy:store];
++  if (_proxyPort > 0) [self configureProxy:store];
 +  return store;
 +}
 +#endif // !TARGET_OS_OSX
@@ -89,7 +89,7 @@ index 7f5c24d6e2cfb26eddbc513bf17a81c24a7273e2..85cfb84b218f47ad85f3a28782ebc435
 -  if (_incognito) {
 +  WKWebsiteDataStore *proxiedStore = nil;
 +#if !TARGET_OS_OSX
-+  if (!_incognito && _proxyPort > 0 && _proxyHostId.length > 0) {
++  if (!_incognito && _proxyHostId.length > 0) {
 +    if (@available(iOS 17.0, *)) {
 +      proxiedStore = [self proxiedDataStore];
 +    }
@@ -139,7 +139,7 @@ index 998cc88f03f3fbcd0a47f227c01f738dbf4c58bf..3f480bfc2f538a4cbf886ffe30b12f86
 +     * iOS 17 and later. Loads every request of the page through the SOCKS5 proxy
 +     * at 127.0.0.1:`port`, and keeps the page's cookies and storage in website
 +     * data that belongs to `id`. The port can change while the page is
-+     * open. Before iOS 17 it does nothing.
++     * open. Port 0 selects only the store. Before iOS 17 it does nothing.
 +     */
 +    proxy?: { id: string; port: number };
 +
