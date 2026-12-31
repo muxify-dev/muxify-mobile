@@ -127,11 +127,12 @@ near = lambda a, b: abs(a - b) <= 2
 ok = near(new['x'], left) and near(new['x'] + new['width'], area['x'] + area['width']) and near(new['y'], area['y'])
 sys.exit(None if ok else f'the Placeholder Pane is at {new}, and the area is {area}')"
 }
-# The app knows of one Pane: it has a Layout map only for more. On a slow link that is later than tmux.
-no_layout_map() {
-  agent-device snapshot --json 2>/dev/null | python3 -c "
-import json, sys
-sys.exit(1 if any(n.get('identifier') == 'layout-map' for n in json.load(sys.stdin)['data']['nodes']) else 0)"
+# The app knows of $1 (one or more) Panes: it has a Layout map only for more than one. On a slow link that is later than tmux.
+app_has_panes() {
+  agent-device snapshot --json 2>/dev/null | PANES="$1" python3 -c "
+import json, os, sys
+has = any(n.get('identifier') == 'layout-map' for n in json.load(sys.stdin)['data']['nodes'])
+sys.exit(0 if has == (os.environ['PANES'] == 'more') else 1)"
 }
 exists_label() { agent-device is exists "label=\"$1\"" >/dev/null 2>&1; }
 keyboard_up() { [ -n "$(frame_of return)" ]; }
@@ -240,7 +241,7 @@ echo "     the Placeholders and the header's words went, and the key is in a new
 # Back to the old Pane while the new one loads: the keys are the old Pane's, and it stays when tmux makes the new one.
 on_host "tmux kill-pane -a -t '$WINDOW'; tmux send-keys -t '$WINDOW' C-l; tmux clear-history -t '$WINDOW'"
 wait_until 20 "one Pane" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 1 ]" || fail "go back: the other Panes stay"
-wait_until 20 "one Pane in the app" no_layout_map || fail "go back: the app still shows the other Panes"
+wait_until 20 "one Pane in the app" app_has_panes one || fail "go back: the app still shows the other Panes"
 OLD=$(on_host "tmux display-message -p -t '$WINDOW' '#{pane_id}'")
 agent-device wait stable 500 "$(attach_ms 8)" >/dev/null 2>&1
 grip_slot_11 "${device[@]}"
@@ -255,10 +256,10 @@ wait_until 20 "no Placeholder Pane" shown_is "placeholder-pane" 0 || fail "go ba
 echo "     after a swipe back the old Pane took the key and stayed in front"
 
 # Zoom off: the new Pane loads in the right half, where tmux puts it.
-no_layout_map && fail "no Layout map for two Panes, so it cannot say when the app knows of one"
+wait_until 20 "two Panes in the app" app_has_panes more || fail "the app does not show the second Pane"
 on_host "tmux kill-pane -a -t '$WINDOW'"
 wait_until 20 "one Pane" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 1 ]" || fail "the other Panes stay"
-wait_until 20 "one Pane in the app" no_layout_map || fail "the app still shows the other Panes"
+wait_until 20 "one Pane in the app" app_has_panes one || fail "the app still shows the other Panes"
 agent-device press 'label="Options"' >/dev/null 2>&1 || fail "no Options menu"
 agent-device wait 'role=button label="Unzoom Pane"' 8000 >/dev/null || fail "no Unzoom Pane in Options"
 agent-device press 'role=button label="Unzoom Pane"' >/dev/null 2>&1
