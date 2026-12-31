@@ -20,6 +20,8 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 `make testflight` uploads the next version of the app to App Store Connect, and `make testflight-cut` closes that version. Only the human runs them. Exit status 4 for `muxify.app` means that `ios/` is older than the version lines in `app.json`: delete `ios/` and run it again, and `expo prebuild` makes it new.
 
+On a computer with `IOS_TESTFLIGHT_UPLOAD=asc` in its environment, the upload needs no account in Xcode: an Apple Distribution certificate, an App Store profile for each app ID and the `asc` command do the work. The top of `scripts/ios-testflight` explains both ways.
+
 ## Shared iOS scripts
 
 `scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files and `scripts/ios-scripts` are the originals. Other public repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. `update` also adds each shared file that a repository lacks. So keep each one free of anything about Muxify, and add a line to its test when you change it.

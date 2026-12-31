@@ -18,15 +18,20 @@ SCRIPTS = pathlib.Path(__file__).resolve().parent
 
 FAKE_XCODEBUILD = r'''#!/bin/bash
 echo "xcodebuild $*" >>"$FAKE/calls"
-prev=; archive=; options=; version=; build=
+prev=; archive=; options=; out=; version=; build=
 for a in "$@"; do
   [ "$prev" = -archivePath ] && archive=$a
   [ "$prev" = -exportOptionsPlist ] && options=$a
+  [ "$prev" = -exportPath ] && out=$a
   case $a in MARKETING_VERSION=*) version=${a#*=} ;; CURRENT_PROJECT_VERSION=*) build=${a#*=} ;; esac
   prev=$a
 done
 case " $* " in
-  *" -exportArchive "*) cp "$options" "$FAKE/options.plist"; exit "${FAKE_EXPORT_EXIT:-0}" ;;
+  *" -exportArchive "*)
+    cp "$options" "$FAKE/options.plist"
+    [ "${FAKE_EXPORT_EXIT:-0}" = 0 ] || exit "$FAKE_EXPORT_EXIT"
+    [ "$(plutil -extract destination raw -o - "$options")" = upload ] || { mkdir -p "$out" && touch "$out/My App.ipa"; }
+    exit ;;
 esac
 [ "${FAKE_ARCHIVE_EXIT:-0}" = 0 ] || exit "$FAKE_ARCHIVE_EXIT"
 app="$archive/Products/Applications/My App.app"
@@ -35,9 +40,18 @@ info() {
   plutil -create xml1 "$1/Info.plist"
   plutil -insert CFBundleShortVersionString -string "$2" "$1/Info.plist"
   plutil -insert CFBundleVersion -string "$3" "$1/Info.plist"
+  plutil -insert CFBundleIdentifier -string "$4" "$1/Info.plist"
 }
-info "$app" "$version" "$build"
-info "$app/PlugIns/keyboard.appex" "$version" "${FAKE_EXTENSION_BUILD:-$build}"
+info "$app" "$version" "$build" com.example.my-app
+info "$app/PlugIns/keyboard.appex" "$version" "${FAKE_EXTENSION_BUILD:-$build}" com.example.my-app.keyboard
+plutil -create xml1 "$archive/Info.plist"
+plutil -insert ApplicationProperties -dictionary "$archive/Info.plist"
+plutil -insert ApplicationProperties.CFBundleIdentifier -string com.example.my-app "$archive/Info.plist"
+'''
+
+FAKE_ASC = r'''#!/bin/bash
+echo "asc $*" >>"$FAKE/calls"
+exit "${FAKE_ASC_EXIT:-0}"
 '''
 
 
@@ -59,8 +73,9 @@ class IosTestflightTest(unittest.TestCase):
         (self.repo/'scripts').mkdir(parents=True)
         (self.fake/'bin').mkdir(parents=True)
         shutil.copy(SCRIPTS/'ios-testflight', self.repo/'scripts'/'ios-testflight')
-        (self.fake/'bin'/'xcodebuild').write_text(FAKE_XCODEBUILD)
-        (self.fake/'bin'/'xcodebuild').chmod(0o755)
+        for name, text in (('xcodebuild', FAKE_XCODEBUILD), ('asc', FAKE_ASC)):
+            (self.fake/'bin'/name).write_text(text)
+            (self.fake/'bin'/name).chmod(0o755)
         git(self.repo, 'init', '-q')
         git(self.repo, 'add', '.')
         git(self.repo, 'commit', '-qm', 'one')
@@ -71,8 +86,9 @@ class IosTestflightTest(unittest.TestCase):
         git(self.repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
 
     def run_script(self, *args, cwd=None, **settings):
-        env = {k: v for k, v in os.environ.items() if k not in ('VERSION', 'NEXT', 'UPLOAD', 'TEAM', 'IOS_PREPARE')}
-        env.update(PATH=f'{self.fake/"bin"}:{env["PATH"]}', FAKE=str(self.fake),
+        env = {k: v for k, v in os.environ.items() if k not in ('VERSION', 'NEXT', 'UPLOAD', 'TEAM', 'IOS_PREPARE',
+                                                                'IOS_TESTFLIGHT_UPLOAD', 'IOS_TESTFLIGHT_RUN')}
+        env.update(PATH=f'{self.fake/"bin"}:{env["PATH"]}', FAKE=str(self.fake), HOME=str(self.root),
                    IOS_PROJECT='app/My App.xcodeproj', IOS_WORKSPACE='', IOS_SCHEME='app')
         env.update(GIT_ENV)
         env.update(settings)
@@ -238,6 +254,103 @@ class IosTestflightTest(unittest.TestCase):
         self.assertNotIn('Uploaded', result.stderr)
 
 
+    def profile(self, app_id, uuid, days=300, made=0, old_folder=False, **fields):
+        """Installs a profile as Apple makes it: a property list in a signed message."""
+        now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None, microsecond=0)
+        plist = {'UUID': uuid, 'CreationDate': now + datetime.timedelta(minutes=made),
+                 'ExpirationDate': now + datetime.timedelta(days=days),
+                 'Entitlements': {'application-identifier': f'ABCDE12345.{app_id}'}, **fields}
+        key, cert, source = self.root/'key.pem', self.root/'cert.pem', self.root/'profile.plist'
+        if not cert.exists():
+            subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=t', '-keyout',
+                            str(key), '-out', str(cert)], check=True, capture_output=True)
+        source.write_bytes(plistlib.dumps(plist))
+        folder = self.root/'Library'/('MobileDevice' if old_folder else 'Developer/Xcode/UserData')
+        folder = folder/'Provisioning Profiles'
+        folder.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['openssl', 'smime', '-sign', '-nodetach', '-binary', '-outform', 'DER', '-signer', str(cert),
+                        '-inkey', str(key), '-in', str(source), '-out', str(folder/f'{uuid}.mobileprovision')],
+                       check=True, capture_output=True)
+
+    def run_asc(self, **settings):
+        return self.run_script(IOS_TESTFLIGHT_UPLOAD='asc', **settings)
+
+    def test_asc_signs_each_part_with_its_own_profile_and_uploads_the_ipa(self):
+        self.profile('com.example.my-app', 'U-APP')
+        self.profile('com.example.my-app.keyboard', 'U-KEYBOARD', old_folder=True)
+        result = self.run_asc()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        archive, export, upload = self.calls()
+        for part in ('CODE_SIGN_STYLE=Manual', 'CODE_SIGN_IDENTITY=Apple Distribution',
+                     'IOS_PROFILE_com_example_my_app=U-APP', 'IOS_PROFILE_com_example_my_app_keyboard=U-KEYBOARD'):
+            self.assertIn(part, archive)
+        self.assertNotIn('-allowProvisioningUpdates', archive + export)
+        self.assertEqual(self.options(), {
+            'method': 'app-store-connect', 'destination': 'export', 'uploadSymbols': True, 'signingStyle': 'manual',
+            'manageAppVersionAndBuildNumber': False, 'signingCertificate': 'Apple Distribution',
+            'provisioningProfiles': {'com.example.my-app': 'U-APP', 'com.example.my-app.keyboard': 'U-KEYBOARD'}})
+        self.assertIn('--app com.example.my-app --ipa build/ios-testflight/app-0.0.1-2/My App.ipa --if-exists skip',
+                      upload)
+        self.assertIn('Uploaded app 0.0.1 (2)', result.stderr)
+
+    def test_asc_takes_the_newest_app_store_profile_that_is_still_good(self):
+        self.profile('com.example.my-app.keyboard', 'U-KEYBOARD')
+        self.profile('com.example.my-app', 'U-OLD', made=-5)
+        self.profile('com.example.my-app', 'U-GOOD')
+        self.profile('com.example.my-app', 'U-ENDED', days=-1, made=1)
+        self.profile('com.example.my-app', 'U-XCODE', made=2, IsXcodeManaged=True)
+        self.profile('com.example.my-app', 'U-DEVICES', made=3, ProvisionedDevices=['a'])
+        self.profile('com.example.my-app', 'U-COMPANY', made=4, ProvisionsAllDevices=True)
+        self.assertEqual(self.run_asc(UPLOAD='0').returncode, 0)
+        self.assertEqual(self.options()['provisioningProfiles']['com.example.my-app'], 'U-GOOD')
+        self.assertEqual(len(self.calls()), 2)
+
+    def test_asc_names_the_part_that_has_no_profile(self):
+        result = self.run_asc()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('no App Store profile', result.stderr)
+        self.assertEqual(self.calls(), [])
+        self.profile('com.example.my-app', 'U-APP')
+        self.assertEqual(self.run_asc(TEAM='ZZZZZ12345').returncode, 2)
+        result = self.run_asc()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('no App Store profile for com.example.my-app.keyboard', result.stderr)
+        self.assertEqual(len(self.calls()), 1)
+        result = self.run_asc(FAKE_ARCHIVE_EXIT='65')
+        self.assertEqual(result.returncode, 65)
+        self.assertIn('App Store profiles for: com.example.my-app', result.stderr)
+        self.assertEqual(self.closed(), [])
+
+    def test_a_failed_asc_upload_keeps_its_status(self):
+        self.profile('com.example.my-app', 'U-APP')
+        self.profile('com.example.my-app.keyboard', 'U-KEYBOARD')
+        result = self.run_asc(FAKE_ASC_EXIT='3')
+        self.assertEqual(result.returncode, 3)
+        self.assertNotIn('Uploaded', result.stderr)
+
+    def test_an_unknown_way_stops_before_the_build(self):
+        self.assertEqual(self.run_script(IOS_TESTFLIGHT_UPLOAD='altool').returncode, 2)
+        self.assertEqual(self.calls(), [])
+
+    def test_make_starts_the_script_through_the_program_of_the_computer(self):
+        shutil.copy(SCRIPTS/'ios-testflight.mk', self.repo/'scripts')
+        (self.repo/'Makefile').write_text('IOS_PROJECT := a.xcodeproj\nIOS_SCHEME := app\n'
+                                          'include scripts/ios-testflight.mk\n')
+        git(self.repo, 'add', '.')
+        git(self.repo, 'commit', '-qm', 'make')
+        run = self.fake/'bin'/'run-it'
+        run.write_text('#!/bin/bash\necho "run-it $*" >>"$FAKE/calls"\nexec "$@"\n')
+        run.chmod(0o755)
+        env = {**os.environ, **GIT_ENV, 'PATH': f'{self.fake/"bin"}:{os.environ["PATH"]}', 'FAKE': str(self.fake),
+               'HOME': str(self.root), 'IOS_TESTFLIGHT_UPLOAD': 'xcode'}
+        for program, first in (('run-it', 'run-it scripts/ios-testflight'), ('', 'xcodebuild ')):
+            (self.fake/'calls').unlink(missing_ok=True)
+            result = subprocess.run(['make', 'testflight'], cwd=self.repo, capture_output=True, text=True, timeout=30,
+                                    env={**env, 'IOS_TESTFLIGHT_RUN': program})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(self.calls()[0].startswith(first), self.calls())
+
+
 class IosScriptsTest(unittest.TestCase):
     def setUp(self):
         self.root = pathlib.Path(tempfile.mkdtemp())
@@ -269,7 +382,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = (self.copies/'ios-testflight').read_text().splitlines()
         original = (self.originals/'ios-testflight').read_text().splitlines()
-        self.assertRegex(copy[1], r'^# ios-testflight 2 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
+        self.assertRegex(copy[1], r'^# ios-testflight 3 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[2:], original[2:])
         self.assertTrue(os.access(self.copies/'ios-testflight', os.X_OK))
