@@ -239,10 +239,11 @@ wait_until 20 "the key in the newest Pane" bash -c "tmux list-panes -t '$WINDOW'
 echo "     the Placeholders and the header's words went, and the key is in a new Pane"
 
 # Back to the old Pane while the new one loads: the keys are the old Pane's, and it stays when tmux makes the new one.
-on_host "tmux kill-pane -a -t '$WINDOW'; tmux send-keys -t '$WINDOW' C-l; tmux clear-history -t '$WINDOW'"
+on_host "tmux kill-pane -a -t '$WINDOW'; tmux send-keys -t '$WINDOW' C-u C-l; tmux clear-history -t '$WINDOW'"
 wait_until 20 "one Pane" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 1 ]" || fail "go back: the other Panes stay"
 wait_until 20 "one Pane in the app" app_has_panes one || fail "go back: the app still shows the other Panes"
 OLD=$(on_host "tmux display-message -p -t '$WINDOW' '#{pane_id}'")
+[ "$(pane_text "$OLD" | grep -c "$KEY")" = 0 ] || fail "go back: the old Pane has the key already, so this proves nothing"
 agent-device wait stable 500 "$(attach_ms 8)" >/dev/null 2>&1
 grip_slot_11 "${device[@]}"
 agent-device gesture pan 100 300 240 0 200 >/dev/null 2>&1
