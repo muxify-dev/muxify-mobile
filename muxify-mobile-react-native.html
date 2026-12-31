@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Debrief: Muxify Mobile on Expo SDK 58</title>
+<style>
+:root{--bg:#f7f7f4;--card:#fff;--ink:#1d211f;--dim:#565d59;--line:#d9dcd6;--accent:#0b6e5f;--ok:#1b6e35;--warn:#8a5200;--bad:#a3271f;--code:#eef0ea}
+@media (prefers-color-scheme:dark){:root{--bg:#141716;--card:#1d2120;--ink:#e9ece9;--dim:#a9b1ac;--line:#363c39;--accent:#6fd3c0;--ok:#7fd39a;--warn:#f0b76a;--bad:#ff9d94;--code:#272c2a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Helvetica Neue",Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 18px 80px}
+h1{font-size:30px;line-height:1.2;margin:6px 0 14px}h2{font-size:22px;line-height:1.3;margin:0 0 12px}h3{font-size:17px;margin:18px 0 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:18px 0;min-width:0}
+.kick{color:var(--accent);font-weight:700;font-size:14px}
+.lead{font-size:18px}p{margin:8px 0}
+code{background:var(--code);border-radius:4px;padding:1px 5px;font:13px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+pre{background:var(--code);border-radius:8px;padding:14px;overflow-x:auto;font:13px/1.55 ui-monospace,Menlo,monospace}pre code{padding:0;background:none}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:720px;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}th{color:var(--dim);font-size:13px}
+td:first-child code{white-space:nowrap}.s{font-weight:700;white-space:nowrap}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.dim{color:var(--dim)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+.box{border:1px solid var(--line);border-left:5px solid var(--dim);border-radius:8px;padding:12px 14px;min-width:0}.box.b{border-left-color:var(--bad)}.box.g{border-left-color:var(--ok)}
+ol,ul{padding-left:22px}li{margin:5px 0}
+.bars{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 12px;align-items:center;font-size:14px}
+.bar{display:flex;align-items:center;gap:8px}.bar i{display:block;height:14px;background:var(--accent);border-radius:3px;min-width:2px}
+.q{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}.q button{display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
+.q button[data-shown="right"]{border:2px solid var(--ok)}.q button[data-shown="wrong"]{border:2px solid var(--bad)}.fb{margin-top:8px}a{color:var(--accent)}
+</style>
+</head>
+<body><main>
+<p class="kick">Debrief · Muxify Mobile · commit cb83710</p>
+<h1>The app moved to Expo SDK 58 and React Native 0.88, and the checks show no open regression</h1>
+<p class="lead">Was the upgrade done, and does it break anything? It was done: Expo 57 to 58.1.5 and React Native 0.86.3 to 0.88.2. One real regression appeared, an empty Go to sheet over the Terminal Screen, and this change fixes it. Four e2e suites fail on the test Mac, and they fail in the same place without the upgrade.</p>
+
+<section id="s1"><h2>1. Everything that was asked is done, and three things stay unproven</h2>
+<p>The request was in chat: “ok. let's instead for now update react native and expo”. The handoff of the work adds the other items.</p>
+<div class="scroll"><table>
+<tr><th>ID</th><th>Asked, and where</th><th>Status</th><th>What the code does now</th></tr>
+<tr><td>A1</td><td>“update react native and expo” (chat)</td><td class="s ok">✓ done</td><td><code>expo</code> 58.1.5, <code>react-native</code> 0.88.2, <code>react</code> 19.3.0, <code>expo-router</code> 58.1.2: <code>package.json:7-50</code></td></tr>
+<tr><td>A2</td><td>“The move to Swift stays undecided; do not start it” (handoff)</td><td class="s ok">✓ done</td><td>No code moved to Swift.</td></tr>
+<tr><td>A3</td><td>“fix each warning at its cause” (handoff)</td><td class="s ok">✓ done</td><td>The five lists with a deprecated form of <code>List.ForEach</code> use the new form: <code>hosts.tsx</code>, <code>quick-actions.tsx</code>, <code>grip-actions.tsx</code> (two), <code>shown-lists-sections.tsx</code></td></tr>
+<tr><td>A4</td><td>Part of A1. The handoff notes it as work already in the diff: “Tests moved to RNTL 14 and Jest 30, assertions kept”</td><td class="s ok">✓ done</td><td>One newer test reads the native sheet in place of the React component, because the test library dropped that call: <code>thread-stopped-journey.test.tsx:23</code></td></tr>
+<tr><td>A5</td><td>Run three iPad suites (handoff)</td><td class="s warn">◐ in part</td><td><code>one-list-ipad</code> and <code>order-wait-ipad</code> pass. <code>keyboard-latch</code> fails with both versions, but at different steps: “no Session 0” and “the simulator's keyboard is not in use” on SDK 58 (2 runs), “the Terminal Screen did not open at launch” on SDK 57 (1 run). So it proves nothing for either version.</td></tr>
+<tr><td>A6</td><td>“say that the RN iOS 27 text-measure hang (…) is not confirmed fixed in 0.88” (handoff)</td><td class="s ok">✓ said</td><td>react-native issue #59613, with the fix in PR #59614. Nobody confirmed that 0.88.2 has it.</td></tr>
+</table></div>
+<p><strong>Unproven:</strong> the app on a real device, <code>keyboard-latch</code> on the iPad, and the hang of issue #59613.</p>
+</section>
+
+<section id="s2"><h2>2. Go to was empty because focus now comes later than the first render</h2>
+<p>Open Go to over the Terminal Screen. In SDK 57 the focus came with the first render. In SDK 58 it can come some renders later. The sheet keeps the <code>open</code> function of its first render, and that function sees only the values of that render.</p>
+<div class="two">
+<div class="box b"><h3>✗ SDK 58 before the fix</h3><ol><li>Render 1: the app does not know yet that this Host can search and rank the rows of Go to.</li><li>Render 2: the app knows it.</li><li>Focus comes and calls <code>open</code> of render 1.</li><li>That <code>open</code> asks with the old knowledge. The sheet stays empty.</li></ol></div>
+<div class="box g"><h3>✓ With this change</h3><ol><li>Render 1: the app does not know yet.</li><li>Render 2: the app knows, and a ref holds the newest reader.</li><li>Focus comes and calls <code>open</code> of render 1.</li><li>That <code>open</code> reads <code>readNow.current</code> and asks the Host for its ranked rows.</li></ol></div>
+</div>
+<p>The rule: code that focus starts must read what is true at focus, and not at the first render. The code is in <code>src/hooks/use-go-to.ts:95-106</code>. The test <code>src/hooks/use-go-to.test.tsx</code> does these four steps. For the same reason <code>terminal.tsx</code> and <code>chat-thread.tsx</code> now use <code>useIsFocused</code>.</p>
+</section>
+
+<section id="s3"><h2>3. File writes became asynchronous under the same name, so the app now asks for the synchronous form</h2>
+<p>The app saves its settings, records and problem reports with <code>file.write(text)</code>. In SDK 58 the same call returns before the write ends. The change keeps the old behaviour:</p>
+<pre><code>- file.write(contents);
++ file.writeSync(contents);</code></pre>
+<p>The same holds for <code>writeBytes</code> and <code>readBytes</code>. The callers are <code>device-settings.ts</code>, <code>device-store.ts</code>, <code>device-archive.ts</code> (two calls), <code>saved-problems.ts</code> and <code>staging.ts</code>.</p>
+</section>
+
+<section id="s4"><h2>4. Three patches were cut again, and one of them had stopped working in silence</h2>
+<div class="scroll"><table>
+<tr><th>Patch</th><th>What it gives the app</th><th>What changed</th></tr>
+<tr><td><code>@expo/ui</code></td><td>A SwiftUI text clears its old words</td><td><strong>It had no effect on SDK 58.</strong> SDK 58 runs the files in <code>build/</code>, and the patch was for <code>src/</code>. It now patches <code>build/</code>.</td></tr>
+<tr><td><code>react-native-screens</code></td><td>The back swipe and the Pane Swipe do not fight</td><td>New line positions for 4.31.0</td></tr>
+<tr><td><code>react-native-webview</code></td><td>A Host's page loads through the Connection</td><td>New line positions for 14.0.1</td></tr>
+<tr><td class="dim"><code>expo-libghostty</code></td><td class="dim">The terminal</td><td class="dim">Not changed</td></tr>
+</table></div>
+<p><code>app.json</code> loses <code>enableSceneSupport</code> and the package <code>expo-build-properties</code>.</p>
+</section>
+
+<section id="s5"><h2>5. Four suites fail, and SDK 57 fails them at the same step</h2>
+<p>The iPhone run on <code>cb83710</code> had 24 suites, and 20 pass. The iPad run had two suites, and both pass. <code>open-links</code> had its own run on the same files just before the commit, and passed 10 of 10 times. The four iPhone suites that failed ran six times on each version, on one simulator, one version after the other:</p>
+<div class="scroll"><table>
+<tr><th>Suite</th><th>SDK 57</th><th>SDK 58</th><th>Why it stops (both versions)</th><th>What proves the rest on SDK 58</th></tr>
+<tr><td><code>link-faults</code></td><td class="s">0 of 6</td><td class="s">0 of 6</td><td>The app keeps “Trying now…” for at least 1 s. The suite takes its picture about 1 s after the tap, so the text can be gone.</td><td>It passed whole twice, on an earlier commit of this branch.</td></tr>
+<tr><td><code>edit-topic</code></td><td class="s">0 of 6</td><td class="s">0 of 6</td><td>The picture is taken while the keyboard moves the sheet.</td><td>It passed whole 4 times, on earlier commits of this branch.</td></tr>
+<tr><td><code>live-pages</code></td><td class="s">0 of 6</td><td class="s">0 of 6</td><td>The frame of one text differs by 1.5 points between two reads. The pictures show no move.</td><td>I ran the other checks of that step again on the files that the 6 runs saved, and allowed a difference of 2 points for that text. All pass.</td></tr>
+<tr><td><code>slow-link</code></td><td class="s">0 of 6</td><td class="s">0 of 6</td><td>The first tap on Send sends nothing. The keyboard probably moves at that moment (inferred).</td><td>A temporary copy taps Send again. Then every step passes, in 2 of 2 runs.</td></tr>
+</table></div>
+<p>So the same failures occur without the upgrade, and the suites need a repair of their own. This does not prove that the upgrade changes nothing in how often they fail. Before these runs, on other loads of the computer, <code>edit-topic</code> passed 7 of 9 times on SDK 57 and 4 of 10 on SDK 58. <code>slow-link</code> without the second tap passed 1 of 3 times on SDK 57 and 0 of 7 on SDK 58. Those runs were not made under equal conditions, so I do not use them as proof for either side.</p>
+<h3>Other checks</h3>
+<div class="scroll"><table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td><code>make local-check</code>: types, lint, unit tests, and an iOS build from a fresh checkout</td><td>Jest passes: 295 suites, 3,937 tests. The 202 tests of the tools pass. The iOS build passes, and the status <code>local/ios</code> is green on <code>cb83710</code>.</td></tr>
+<tr><td>Appearance, by hand on the iPad with SDK 58</td><td>With System, the app opens dark on a dark iPad and follows a change while it runs. The shared iPhone simulator did not turn dark, also not in Apple's own app, so only Light and Dark were checked there.</td></tr>
+<tr><td>Release build for the simulator</td><td>It builds, starts, and shows Home and Settings. No Session was opened in it.</td></tr>
+<tr><td>Not run</td><td>A real device, <code>make full-run</code>, and an iPad pass of <code>keyboard-latch</code></td></tr>
+</table></div>
+</section>
+
+<section id="s6"><h2>6. Four main decisions were made that nobody asked for</h2>
+<div class="scroll"><table>
+<tr><th>Decision</th><th>Reason</th></tr>
+<tr><td><code>recycling={false}</code> on the lists</td><td>SDK 58 can reuse a row for another item. The lists are short, and the rows hold a menu or a picker, so each row keeps its own view as before.</td></tr>
+<tr><td>The test app no longer runs its first timers to the end</td><td>On the new versions, running all timers also made the launch time limit of the Host expire. The change is in <code>whole-app.tsx</code>. No assertion changed.</td></tr>
+<tr><td><code>open-links</code> taps row 12 of 16 links, in place of row 5 of 8</td><td>When the swipes reached the oldest line, the links began below row 5 and the tap missed them. I calculated the rows from the distance that the app logged. This was a fault of the suite.</td></tr>
+<tr><td><code>open-links</code> waits up to 8 s for the page's title</td><td>Twice the title was not found at once, although the later picture shows it. <strong>The cause is not known.</strong> It did not come back in the next 10 runs.</td></tr>
+</table></div>
+<p>Smaller changes that the new versions need: <code>react-native-gesture-handler</code> goes from 2.32 to 3.3, <code>unstable_settings</code> uses <code>anchor</code> in place of <code>initialRouteName</code>, Jest gets the resolver of Reanimated, and pnpm does not build <code>@parcel/watcher</code>.</p>
+<p>Not taken: to stay on SDK 57 until the Swift decision, because the request was to update now. Also not taken: to repair the four suites here, because one PR does one thing. No glossary term and no ADR changed.</p>
+</section>
+
+<section id="s7"><h2>7. A revert is safe for saved data: each version uses the Host that the other one saved</h2>
+<p>Revert the commit and build the app again. The app writes the same JSON files. The keychain items keep the same key, service and format in <code>expo-secure-store</code> 57 and 58. I tried it on one simulator. SDK 57 connected with the Host and the key that SDK 58 saved (run <code>20261231T072841Z</code>), and SDK 58 connected with those of SDK 57 (run <code>20261231T073206Z</code>). <code>regressions</code> and <code>connect-log</code> pass both times, with no refused sign-in.</p>
+<p>The keychain package has two new behaviours. An update of a secret now also writes its access setting. The app has used one setting since its first Host, so this changes nothing. And when the iOS keychain refuses to delete a secret, SDK 58 reports the error. SDK 57 said nothing.</p>
+</section>
+
+<section id="s8"><h2>8. The change reaches every screen, but it is verified and can be undone</h2>
+<div class="scroll"><table>
+<tr><th>Axis</th><th>Value</th><th>Source</th><th>Reason</th></tr>
+<tr><td>🧱 Kind</td><td class="s ok">behavioural</td><td>judged</td><td>New platform versions change how the app runs.</td></tr>
+<tr><td>🚪 Door</td><td class="s ok">two-way</td><td>judged</td><td>No migration, and both directions were tried. See section 7.</td></tr>
+<tr><td>💥 Blast radius</td><td class="s bad">whole app</td><td>judged</td><td>Every screen runs on the new versions. The script counts 56 files.</td></tr>
+<tr><td>🔒 Security</td><td class="s ok">none</td><td>measured</td><td>No path for sign-in, secrets or payments in the merge signals.</td></tr>
+<tr><td>🔬 Verification</td><td class="s ok">verified</td><td>judged</td><td>The changed behaviours of the app have runs on SDK 58, except the error of a refused keychain delete. The failing suites fail without the change too. For <code>link-faults</code> and <code>edit-topic</code> the later steps passed only on earlier commits of this branch.</td></tr>
+<tr><td>⚠️ High-risk item</td><td class="s bad">dependencies</td><td>measured</td><td><code>pnpm-lock.yaml</code> is the one sensitive path.</td></tr>
+<tr><td>Error detection</td><td class="s ok">no loss</td><td>judged</td><td>The diff swallows no error, and the keychain delete now reports one more.</td></tr>
+</table></div>
+<p class="lead"><strong>Verdict: 👀 look first: the change reaches the whole app.</strong></p>
+</section>
+
+<section id="check"><h2>Check yourself</h2><p>Make sure you understand it well enough before you decide.</p>
+<div class="q" data-key="check-Q1"><p><strong>1. Focus comes three renders after Go to opens. Which knowledge of the Host does the sheet use?</strong></p>
+<button data-right="no">That of the first render, because the sheet calls that render's <code>open</code></button><button data-right="yes">That of the newest render</button><button data-right="no">None: it waits for the user to type</button>
+<div class="fb" hidden>The first <code>open</code> reads the newest reader through a ref. <a href="#s2">Section 2</a> teaches it.</div></div>
+<div class="q" data-key="check-Q2"><p><strong>2. <code>edit-topic</code> fails on your Mac after the merge. What does that tell you about the upgrade?</strong></p>
+<button data-right="no">The upgrade broke Edit Topic</button><button data-right="no">Nothing was ever proven for Edit Topic on SDK 58</button><button data-right="yes">Little: it fails at the same step on SDK 57, when the keyboard moves during the picture</button>
+<div class="fb" hidden>Both versions gave 0 of 6. The suite also passed whole on SDK 58 earlier. <a href="#s5">Section 5</a> teaches it.</div></div>
+<div class="q" data-key="check-Q3"><p><strong>3. You revert this change after a week of use. What happens to the saved Hosts?</strong></p>
+<button data-right="yes">The older app reads them as before</button><button data-right="no">They are lost, because the file format changed</button><button data-right="no">The names stay, but every secret must be typed again</button>
+<div class="fb" hidden>The files and the keychain items keep their format. <a href="#s7">Section 7</a> teaches it.</div></div>
+</section>
+
+<section id="s9"><h2>9. What is left</h2>
+<ul>
+<li>Use the app on a real phone and look at the keyboard, the back swipe and the Web View.</li>
+<li>Repair <code>link-faults</code>, <code>edit-topic</code>, <code>live-pages</code> and <code>slow-link</code>. Until then they can also fail in a full run on this Mac.</li>
+<li>Suites that also failed with SDK 57 here, and that were not run on <code>cb83710</code>: <code>session-window-actions</code>, <code>reconnect-on-start</code> and <code>keyboard-latch</code>.</li>
+<li>A Session row shows “· No Topic · 1 Window” with a leading dot when the Host name is empty. SDK 57 does it too.</li>
+<li>Look for the release of React Native that has the fix of issue #59613.</li>
+</ul></section>
+</main>
+<script>
+document.querySelectorAll('.q').forEach(q=>q.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ q.querySelectorAll('button').forEach(x=>x.dataset.shown=x.dataset.right==='yes'?'right':x===b?'wrong':'');
+ const f=q.querySelector('.fb');f.hidden=false;const ok=b.dataset.right==='yes';
+ let l=f.querySelector('strong');if(!l){l=document.createElement('strong');f.prepend(l)}l.textContent=ok?'✓ Right. ':'✗ Not right. ';
+ const n=f.querySelector('a').getAttribute('href').slice(2);
+ if(!ok&&window.lavish&&window.lavish.queuePrompt&&!f.querySelector('.tell')){const t=document.createElement('button');t.className='tell';t.textContent='Tell the author: section '+n+' did not teach this';t.dataset.right='';t.onclick=ev=>{ev.stopPropagation();window.lavish.queuePrompt('Section '+n+' did not teach this.',{queueKey:q.dataset.key});t.textContent='Queued'};f.append(t)}
+}));
+</script>
+</body></html>
