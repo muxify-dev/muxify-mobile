@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:notice-still
-# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts` `src/components/host-screen-row-view.tsx` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx`
+# e2e proves: `src/components/notice-layer.tsx` `src/components/banner.tsx` `src/app/logs.tsx` `src/app/log.tsx` `src/app/index.tsx` `src/components/home-sessions.tsx` `src/components/home-list-parts.tsx` `src/domain/host-header.ts` `src/components/host-screen-row-view.tsx` `src/domain/host-status.ts` `src/components/home-hosts-menu.tsx` `src/components/title-pill.tsx`
 #
 # A Banner floats over the content and never moves it (ADR 0071). A row under
 # the finger keeps its frame when a Banner comes and when it goes. Runs against
@@ -118,12 +118,12 @@ capture quiet
 stage slow "Dev Host is slow" 30000
 stage down "Dev Host not answering" 25000
 stage needs "No answer · Try now" 60000
-# Keep Trying now on screen long enough to check its colour and position.
-link_fault on connection.slow '{"host":"e2e-dev","waitMs":3000}' || fail "could not delay the next attempt"
+# Keep Trying now on screen until the picture is taken, also on a busy Mac. The attempt goes on when the fault goes off.
+link_fault on connection.no-answer '{"host":"e2e-dev"}' || fail "could not hold the next attempt"
 link_fault off connection.drops || fail "could not restore Dev Host"
 ad press 'label="No answer · Try now"' >/dev/null 2>&1 || fail "could not try now"
 stage trying "Trying now…" 8000
-link_fault off connection.slow || fail "could not end the delay"
+link_fault off connection.no-answer || fail "could not let the attempt go on"
 ad wait 'id="hosts-title" label="Hosts"' 30000 >/dev/null 2>&1 || fail "the status stayed after recovery"
 ad wait stable 500 8000 >/dev/null 2>&1
 capture recovered
