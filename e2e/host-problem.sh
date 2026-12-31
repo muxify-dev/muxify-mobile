@@ -125,7 +125,8 @@ ad is exists 'label="Session 0"' >/dev/null 2>&1 || fail "the row went after a t
 echo "ok: a tap on a row under a Host Problem opens the Attach, which says it tries again, and the row stays"
 start_sshd
 ad press 'role=button label="Session 0"' >/dev/null 2>&1
-ad wait 'id="pane-command"' 30000 >/dev/null 2>&1 || fail "a tap on the row after the sshd came back did not open the Session"
+# A try that failed just before the sshd was back makes the Link Watch wait its longest Backoff, which is more than 30 s.
+ad wait 'id="pane-command"' 90000 >/dev/null 2>&1 || fail "a tap on the row after the sshd came back did not open the Session"
 echo "ok: a tap on the row opens the Session once the Host answers"
 # The Link Watch tries again by itself: the Wait shows after the Grace Time, and goes when the sshd is back (R9, N5).
 stop_sshd

@@ -1,7 +1,7 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import type { EntryThread } from '@/chat/conversation';
@@ -11,6 +11,7 @@ import type { LinkAction } from '@/chat/chat-list-contract';
 import { ChatView, useChatNotices } from '@/components/chat-view';
 import { HeaderBand } from '@/components/header-band';
 import { CHAT_TITLE, HeaderTitleButton } from '@/components/terminal-header';
+import { TerminalResultSheet } from '@/components/terminal-result';
 import { CHAT_COLOURS } from '@/constants/app-theme';
 import { deviceLog } from '@/diagnostics/device-log';
 import { speakingAs } from '@/diagnostics/log';
@@ -55,7 +56,17 @@ export default function ChatThreadScreen() {
   const { feed: paneFeed } = useConversation(hostId, paneTarget, { active: focused, watch: false });
   const subagents = paneFeed.kind === 'following' ? paneFeed.conversation.subagents : null;
   const tasks = paneFeed.kind === 'following' ? paneFeed.conversation.tasks : null;
-  const chat = useChatNotices({ conversation, subagents, tasks, read, onOlder: addOlder, onLeave: { label: 'Back', onPress: router.back } });
+  // Back from the sheet of a stopped chat: the screen goes when the sheet is gone.
+  const leaving = useRef(false);
+  const chat = useChatNotices({
+    chatKey: params?.target.thread.id ?? null, shown: conversation !== null, conversation, subagents, tasks, read, onOlder: addOlder,
+    onLeave: { label: 'Back', onPress: () => { leaving.current = true; } },
+  });
+  const leaveAfterSheet = useCallback(() => {
+    if (!leaving.current) return;
+    leaving.current = false;
+    router.back();
+  }, [router]);
   // A sub-agent that this one started opens with the Pane's conversation as its parent too, as the Host finds it from there.
   const parent = params?.target.thread.parent ?? null;
   const title = params?.title ?? null;
@@ -85,7 +96,7 @@ export default function ChatThreadScreen() {
   return (
     <HeaderBand color={CHAT_COLOURS.background}>
       <Stack.Screen options={{ headerTintColor: CHAT_COLOURS.label }} />
-      <HeaderTitleButton title={title} hostName={hostName} colors={CHAT_TITLE} testID="thread-title" detailTestID="thread-topic" />
+      <HeaderTitleButton title={title && chat.status ? { ...title, notice: chat.status } : title} hostName={hostName} colors={CHAT_TITLE} testID="thread-title" detailTestID="thread-topic" />
       <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
       {/* The link menu closes before the action returns. */}
       <NoticeLayer
@@ -118,6 +129,7 @@ export default function ChatThreadScreen() {
             raise={raise}
           />
         )}
+        <TerminalResultSheet {...chat.stopped} onDismissed={leaveAfterSheet} />
       </NoticeLayer>
     </HeaderBand>
   );

@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:chat-adapter
-# e2e proves: `src/components/chat-read-line.tsx` `src/chat/send-off.ts` `src/chat/pending.ts` `src/hooks/use-send-off.ts` `src/hooks/use-pending-messages.ts` `src/ssh/host-say.ts` `src/components/chat-view.tsx`
+# e2e proves: `src/hooks/use-chat-status.ts` `src/components/terminal-result.tsx` `src/chat/send-off.ts` `src/chat/pending.ts` `src/hooks/use-send-off.ts` `src/hooks/use-pending-messages.ts` `src/ssh/host-say.ts` `src/components/chat-view.tsx`
 #
 # An Agent that brings its own Chat Adapter, against a sandboxed Muxify on this Mac (see e2e/sandbox.sh).
 #
@@ -11,8 +11,9 @@
 #
 #   1  the Chat View shows the Adapter's Entries
 #   2  Send gives the text to the Adapter as a Say, not as a paste, and its Entry takes the Pending Message's place
-#   3  while the Adapter cannot start, the Chat View keeps its Entries and shows the reason from the Host
-#   4  when the Host starts the Adapter again, the reason goes away
+#   3  while the Adapter cannot start, the Chat View keeps its Entries, the title says that the chat stopped and its
+#      name does not move, and Review shows the reason from the Host
+#   4  when the Host starts the Adapter again, the message goes away
 #
 # Jest proves the Composer's side: the reason as the Composer's line and Send off while the Adapter cannot run,
 # and Send on once it runs (src/chat/send-off.test.ts, src/components/chat-view.test.tsx).
@@ -61,6 +62,16 @@ shows() { snap && texts | grep -qF -- "$1"; }
 exists() { agent-device is exists "$1" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }
 until_true() { wait_until "${2:-10}" "$1" eval "$1"; }
 shot() { [ -z "${MUXIFY_E2E_SHOTS:-}" ] || { mkdir -p "$MUXIFY_E2E_SHOTS"; agent-device screenshot "$MUXIFY_E2E_SHOTS/$1.png" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }; }
+# Where the name in the title is, as `x y`.
+name_place() {
+  agent-device snapshot --json "${DEVICE_ARGS[@]}" 2>/dev/null | python3 -c "
+import json, sys
+for n in json.load(sys.stdin)['data']['nodes']:
+    if n.get('label') == 'Adapter' and n['type'] == 'StaticText':
+        print(round(n['rect']['x']), round(n['rect']['y']))
+        break
+"
+}
 screen() { snap; texts | tr '\n' '|' | cut -c1-900; echo; }
 
 # The Pane option @muxify_agent_adapter names a wrapper (desktop ADR 0121), and the wrapper reads fake_adapter.py's
@@ -113,6 +124,8 @@ echo "== 1  the Chat View shows the Adapter's Entries"
 agent-device wait 'id="chat-view"' 20000 "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "the Pane has no Chat View"
 until_true 'shows "entry 0" && shows "entry 2"' 15 || { screen; fail "the Adapter's Entries are not on screen"; }
 shot adapter-entries
+NAME_PLACE=$(name_place)
+[ -n "$NAME_PLACE" ] || { screen; fail "the title has no name"; }
 echo "ok: the Adapter's Entries show"
 
 echo "== 2  Send is a Say, and its Entry takes the Pending Message's place"
@@ -134,16 +147,23 @@ echo "ok: the Adapter got the Say, the Pane got no paste, and the Entry shows on
 echo "== 3  the Adapter cannot start"
 echo "--die-after-hello 1" >"$MODE"
 pkill -f -- "--state $STATE" || fail "no Adapter process to stop"
-until_true 'exists "id=\"chat-adapter\"" && shows "boom"' 30 || { screen; fail "the Chat View does not show the Adapter's failure"; }
+STOPPED='id="header-doing" label="Chat stopped · Review"'
+until_true 'exists "$STOPPED"' 30 || { screen; fail "the title does not show the Adapter's failure"; }
 texts | grep -qF -- "$TEXT" || { screen; fail "the Chat View lost the Entry when the Adapter failed"; }
 exists 'id="notice-dimmed"' && { screen; fail "the failure dimmed the chat"; }
 shot adapter-failure
+[ "$(name_place)" = "$NAME_PLACE" ] || fail "the message moved the name in the title from $NAME_PLACE to $(name_place)"
+agent-device press "$STOPPED" "${DEVICE_ARGS[@]}" >/dev/null 2>&1 || fail "could not press Review"
+until_true 'shows "The chat stopped" && shows "boom"' 10 || { screen; fail "Review does not show the reason"; }
+shot adapter-reason
 # The Host restarts the Adapter after a wait; "Restarting…" shows only during that wait.
 if shows "Restarting…"; then echo "ok: the reason and Restarting…"; else echo "ok: the reason (no restart waited at the snapshot)"; fi
+agent-device press 'label="Cancel"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1
+until_true '! shows "The chat stopped"' 10 || { screen; fail "Cancel did not close the reason"; }
 
 echo "== 4  the Adapter starts again"
 : >"$MODE"
-until_true '! exists "id=\"chat-adapter\"" && shows "entry 0"' 60 || { screen; fail "the chat did not come back"; }
+until_true '! exists "$STOPPED" && shows "entry 0"' 60 || { screen; fail "the chat did not come back"; }
 shot adapter-back
 echo "ok: the failure cleared and the chat stayed on screen"
 

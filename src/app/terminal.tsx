@@ -1437,7 +1437,7 @@ export default function TerminalScreen() {
     if (chatShown) setChatMountedFor(chatKey);
   }, [chatShown, chatKey]);
   const pending = usePendingMessages(attach?.composer ?? null, activePaneId, feed?.conversation ?? null);
-  // A Pane that the snapshot names as an Agent's shows its Chat View before the feed answers: "Starting …", or "Loading the conversation".
+  // A Pane that the snapshot names as an Agent's shows its Chat View before the feed answers: "Starting …", or "Loading chat…" in the title.
   const { start } = paneView;
   const liveChat = feed && (chatShown || chatMountedFor === chatKey)
     ? { key: chatKey, conversation: feed.conversation, pending, statusSince: feed.statusSince, start, shown: chatShown }
@@ -1509,6 +1509,8 @@ export default function TerminalScreen() {
 
   const runCoverAction = useCoverAction({ opening, attach, hostId, chooseSession, say });
   const chat = useChatNotices({
+    chatKey: chatLayerKey,
+    shown: chatShown,
     conversation: chatLayer?.conversation ?? null,
     pending: chatLayer?.pending,
     start: chatLayer?.start ?? null,
@@ -1535,6 +1537,7 @@ export default function TerminalScreen() {
     ...raisedNotices,
   ), [hostId, sessionName, activePaneId]);
   const line = state?.keyChanged || ended ? status : result.line ?? status;
+  const titleNotice = (state?.heldPick ? undefined : line) ?? headerTitle?.notice ?? chat.status;
   // A write can finish after the form or row that started it has gone.
   const notices = noticesOf(
     ...leftWrites,
@@ -1594,7 +1597,7 @@ export default function TerminalScreen() {
     <TerminalHeader
       launching={launching}
       hostName={hostName}
-      title={headerTitle && line && !state?.heldPick ? { ...headerTitle, notice: line } : headerTitle}
+      title={headerTitle && titleNotice ? { ...headerTitle, notice: titleNotice } : headerTitle}
       approval={held && !state?.keyChanged && !state?.heldPick && !ended ? <ApprovalBar held={held} answers={answers} /> : null}
       statusTitle={settled && state ? (
         <PageStatusTitle title={topic?.label ?? state.sessionName} {...settled} onTitle={openTitleSheet} />
@@ -1838,6 +1841,7 @@ export default function TerminalScreen() {
         </NoticeLayer>
 
         <TerminalResultSheet result={result.result} close={result.close} />
+        <TerminalResultSheet {...chat.stopped} />
         <PickerSheet
           title="Panes"
           isPresented={picker.open}

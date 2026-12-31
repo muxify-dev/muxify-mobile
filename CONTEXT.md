@@ -1492,7 +1492,8 @@ includes its remote path in the message delivered to the Pane.
 A message in space that the screen already uses, such as the second line of
 a Session title, the right side of a list header or a Save button. The control
 keeps its size while its words and colour change. Amber means work or a
-delay, red means a failure or a decision, and blue gives a fact.
+delay, red means a failure or a decision, and blue gives a fact. In a title,
+on Home and on the Terminal and Thread Screens, it is a coloured pill.
 
 **Banner**:
 A card above the content. The content keeps its position and takes touches.
@@ -1858,7 +1859,8 @@ output or a tool result. A link with another scheme, such as `mailto:`, goes to
 iOS. A long press still selects.
 
 The Host sends the last 200 Entries when the Chat View opens. A scroll to the
-oldest row asks the Host for the 200 before it, with a progress line at the top,
+oldest row asks the Host for the 200 before it. The title says "Loading earlier…"
+when that takes more than half a second, and "Read failed · Try again" when it fails,
 and the rows on screen do not move when they come. The Host cuts each Entry at
 4 KiB. A cut user or Agent message comes whole a moment later: the feed reads
 it whole (ADR 0053). A tool call or result that the Host cut, and a message
@@ -1868,9 +1870,10 @@ Terminal View for the rest. A tool call that started a sub-agent is a thread
 row, "Agent · Explore · 38 tool calls ›", and a tap opens the Thread Screen.
 A call that started several sub-agents has one thread row for each.
 
-While the Agent's Chat Adapter cannot run, the Host's reason shows in place of
-the chat, with "Restarting…" under it while the Host waits to start the
-Adapter again, and Send is off with the reason.
+While the Agent's Chat Adapter cannot run, the chat stays on screen and the title
+says "Chat stopped · Review". Review opens a sheet with the Host's reason, with
+"Restarting…" while the Host waits to start the Adapter again, and the way out:
+Show Terminal, or Back on the Thread Screen. Send is off with the reason.
 
 A Pane opens in the Chat View when an Agent runs in it, and in the Terminal View
 when none does. The user's switch is kept per Pane in memory for the process

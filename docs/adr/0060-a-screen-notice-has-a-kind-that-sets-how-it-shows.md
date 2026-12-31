@@ -40,3 +40,19 @@ that line cancels it. The first line still opens the Title Sheet. When
 the link comes back, the Attach checks the server PID and the fresh
 Topology before it selects a Window or Pane. If the target closed, the
 second line says so in red. A changed Host key clears the pick.
+
+## Amended on 2026-12-30. A chat speaks in the title
+
+The Chat View kept an empty line above the messages for a slow or failed read.
+The line was almost always empty, so it is gone. The second line of the title
+says it, in the pill that Home uses for its Hosts. That line has a fixed
+height, so the name above it and the messages below it never move.
+The pill lies over that line and takes its width, so the title does not move
+to a side either. Words that are too wide for it get smaller.
+
+The title shows one message. A chat comes last: after a pick, an ended Session
+or a changed Host key, an Approval, a result, the link, and work on Windows and
+Panes. A lost link can cause the failed read, and the user repairs the link first.
+
+A stopped Chat Adapter has a long reason, so the title offers Review, as for
+other long results.
