@@ -240,6 +240,7 @@ echo "     the Placeholders and the header's words went, and the key is in a new
 # Back to the old Pane while the new one loads: the keys are the old Pane's, and it stays when tmux makes the new one.
 on_host "tmux kill-pane -a -t '$WINDOW'; tmux send-keys -t '$WINDOW' C-l; tmux clear-history -t '$WINDOW'"
 wait_until 20 "one Pane" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 1 ]" || fail "go back: the other Panes stay"
+wait_until 20 "one Pane in the app" no_layout_map || fail "go back: the app still shows the other Panes"
 OLD=$(on_host "tmux display-message -p -t '$WINDOW' '#{pane_id}'")
 agent-device wait stable 500 "$(attach_ms 8)" >/dev/null 2>&1
 grip_slot_11 "${device[@]}"
@@ -254,7 +255,7 @@ wait_until 20 "no Placeholder Pane" shown_is "placeholder-pane" 0 || fail "go ba
 echo "     after a swipe back the old Pane took the key and stayed in front"
 
 # Zoom off: the new Pane loads in the right half, where tmux puts it.
-no_layout_map && fail "no Layout map for four Panes, so it cannot say when the app knows of one"
+no_layout_map && fail "no Layout map for two Panes, so it cannot say when the app knows of one"
 on_host "tmux kill-pane -a -t '$WINDOW'"
 wait_until 20 "one Pane" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 1 ]" || fail "the other Panes stay"
 wait_until 20 "one Pane in the app" no_layout_map || fail "the app still shows the other Panes"
