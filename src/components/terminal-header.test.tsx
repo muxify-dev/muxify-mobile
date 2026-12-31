@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
 import { mockStack, toolbarButton, toolbarSide } from '@/test-support/toolbar';
 
@@ -14,7 +14,9 @@ jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 
 let renderer: ReactTestRenderer;
 const colors = { foreground: '#ffffff', dim: '#888888' };
-const lines = () => renderer.root.findAllByType(Text).map((node) => node.props.children);
+// A line that only holds the width of the title is not one: nobody sees it.
+const unseen = (node: ReactTestInstance | null): boolean => node !== null && (node.props.accessibilityElementsHidden === true || unseen(node.parent));
+const lines = () => renderer.root.findAllByType(Text).filter((node) => !unseen(node)).map((node) => node.props.children);
 
 async function mount(title: HeaderTitle, hostName?: string) {
   await act(async () => { renderer = create(<HeaderTitleButton title={title} hostName={hostName} colors={colors} onTitle={() => {}} />); });

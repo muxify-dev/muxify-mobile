@@ -47,6 +47,8 @@ The Chat View kept an empty line above the messages for a slow or failed read.
 The line was almost always empty, so it is gone. The second line of the title
 says it, in the pill that Home uses for its Hosts. That line has a fixed
 height, so the name above it and the messages below it never move.
+The pill lies over that line and takes its width, so the title does not move
+to a side either. Words that are too wide for it get smaller.
 
 The title shows one message. A chat comes last: after a pick, an ended Session
 or a changed Host key, an Approval, a result, the link, and work on Windows and
