@@ -41,6 +41,7 @@ export type OptionsItem =
   | { kind: 'divider'; id: string; title?: string };
 
 export interface TerminalHeaderProps {
+  launching?: boolean;
   statusTitle?: ReactNode;
   approval?: ReactNode;
   /** Starts the title's second line. Undefined while one Host is shown (ADR 0111). */
@@ -73,6 +74,7 @@ export interface TerminalHeaderProps {
 
 /** The Header, and the content area below it. */
 export function TerminalHeader({
+  launching = false,
   statusTitle,
   approval,
   hostName,
@@ -92,7 +94,7 @@ export function TerminalHeader({
   const titleColours = chatShown && !chrome ? CHAT_TITLE : terminal;
   return (
     <HeaderBand color={band}>
-      <Stack.Screen options={{ headerTintColor: tint }} />
+      <Stack.Screen options={{ headerTintColor: tint, headerShown: !launching }} />
       {statusTitle ?? <HeaderTitleButton approval={approval} title={title} hostName={hostName} colors={titleColours} onTitle={onTitle} />}
       <Stack.Toolbar placement="right">
         {/* The icon names the view the tap goes to: `>_` in the Chat View, a speech bubble in the Terminal View. */}

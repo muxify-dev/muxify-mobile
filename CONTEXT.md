@@ -1203,8 +1203,10 @@ Session with no Topic, keeps the Tab, so opening the Topic or the Session again
 shows the page again. A cold start whose Last Place has a Tab opens the page
 directly. The saved page address decides whether it needs the Host. A public
 site shows while the Session reconnects, even if the Host does not answer.
-A changed host key still asks for a decision. A Host-only page keeps the
-Connection Screen until the Session attaches. The page stands in the Terminal Screen's place, so the
+A changed host key still asks for a decision. A Host-only page and its
+Session share the two seconds for the Last Place. If the page is still
+waiting, Home stays open when the Host answers. The page stands in the
+Terminal Screen's place, so the
 swipe from the edge shows Home under it. A Window pick in the Title
 Sheet is the way to the terminal: it puts the Terminal Screen back and clears
 the Tab. The page it shows is a Live Page, so Back, a pick and another Tab

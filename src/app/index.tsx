@@ -1,3 +1,5 @@
+import { LaunchPlace } from '@/components/home-host-feed';
+import { systemClock } from '@/lib/clock';
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -35,6 +37,7 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { useHeaderHeight } from 'expo-router/react-navigation';
+import { reachability } from '@/browser/tabs';
 import { coldStartRoute, placeTabRoute } from '@/browser/place-tab-route';
 import { HomeGoToGroup, type HomeGoToField } from '@/components/home-go-to';
 import { HostRow } from '@/components/host-row';
@@ -87,6 +90,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (coldStartChecked) return;
     coldStartChecked = true;
+    const deadline = systemClock.now() + 2000;
     if (!navigation.isFocused()) return;
     void (async () => {
       const [saved, records] = await Promise.all([
@@ -96,7 +100,12 @@ export default function HomeScreen() {
       const place = placeToReconnect(saved, records);
       if (!place || !navigation.isFocused()) return;
       // The Terminal Screen or the Web View goes over Home, as if tapped to from it.
-      router.push(coldStartRoute(place, placeOfLastPlace(records, place)?.tab ?? null));
+      const next = coldStartRoute(place, placeOfLastPlace(records, place)?.tab ?? null);
+      if (next.pathname === '/web-view' && reachability(next.params.page) === 'public') {
+        router.push(next);
+      } else if (systemClock.now() < deadline) {
+        router.push({ ...next, params: { ...next.params, launchUntil: String(deadline) } });
+      }
     })();
   }, [router, navigation]);
 
@@ -164,7 +173,11 @@ export default function HomeScreen() {
   }, [router, resetGoTo]);
 
   /** Go Home from a Host's screen: Home scrolls to that Host's header. */
-  const { toHost } = useLocalSearchParams<{ toHost?: string }>();
+  const { toHost, openingTopic, openingSession } = useLocalSearchParams<{ toHost?: string; openingTopic?: string; openingSession?: string }>();
+  const [launch, setLaunch] = useState<{ hostId: string; topic?: string; session: string } | null>(null);
+  if (toHost && openingSession && (launch?.hostId !== toHost || launch.session !== openingSession || launch.topic !== openingTopic)) {
+    setLaunch({ hostId: toHost, topic: openingTopic, session: openingSession });
+  }
   const scrolledTo = useNativeState<string | null>(null);
   const listTouch = useListTouch();
   const rowHold = useRowHold(refreshSectionRow, describeSectionRow, useMemo(() => [ONE_LIST_ID, SESSIONS_LIST_ID, ...(hosts ?? []).map((host) => host.id)], [hosts]), listTouch.touching);
@@ -193,7 +206,7 @@ export default function HomeScreen() {
       scrolledTo.set(rowId);
       rowHold.scrolled();
     }
-    router.setParams({ toHost: undefined });
+    router.setParams({ toHost: undefined, openingSession: undefined, openingTopic: undefined });
   }, [router, scrolledTo, rowHold]);
   const hide = useCallback((hostId: string, hidden: boolean) => {
     void deviceHostStore().setHostHidden(hostId, hidden).then(reload);
@@ -299,6 +312,7 @@ export default function HomeScreen() {
       ) : (
         <View style={styles.fill}>
           <Stack.Screen options={{ headerTransparent: true, headerStyle: { backgroundColor: 'transparent' } }} />
+          <LaunchPlace.Provider value={launch}>
           {/* The form or card that started a write can be gone when its answer arrives. */}
           <NoticeLayer bannerTop={barHeight} notices={noticesOf(...hosts.flatMap((host) => [...hostNotices[host.id] ?? [], ...hostNotices[goToKey(host.id)] ?? []]), saveNotice, ...leftWrites)}>
             {/* Go to stands over the sections, which stay mounted under it: opening and closing Go to mounts no row. */}
@@ -393,6 +407,7 @@ export default function HomeScreen() {
               </View>
             )}
           </NoticeLayer>
+          </LaunchPlace.Provider>
         </View>
       )}
     </View>

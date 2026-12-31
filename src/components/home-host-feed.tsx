@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { placeTabRoute } from '@/browser/place-tab-route';
 import type { AttachedSession, RowActions, TopicRow } from '@/components/host-screen-row-view';
@@ -70,6 +70,8 @@ export interface HostFeedState {
   markAllRead: () => void;
 }
 
+export const LaunchPlace = createContext<{ hostId?: string; topic?: string; session?: string } | null>(null);
+
 export interface HostFeedProps {
   host: HostRecord;
   /** The view of Home that the feed reads for (`tabInView`). */
@@ -93,6 +95,7 @@ const ALL_OPEN: ReadonlySet<OpenableRow> = new Set(['bench', 'no-topic']);
 export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMove }: HostFeedProps) {
   const router = useRouter();
   const hostId = host.id;
+  const launch = useContext(LaunchPlace);
   const hostListing = useHostListing(hostId, held);
   const { sessionsOnly, topicWindows, problem, quiet, retry, trying, lastTry, listing, topics, freshness } = hostListing;
 
@@ -148,8 +151,13 @@ export const HostFeed = memo(function HostFeed({ host, view, held, onFeed, onMov
     return events.find((event) => event.kind === 'event' && event.row !== undefined &&
       (event.row === key || (row.kind === 'session' && event.row === `session:${row.name}`)));
   };
+  const [finished, setFinished] = useState(false);
+  const ready = launch?.hostId === hostId && (hostListing.outage != null || problem !== null ||
+    (topics.kind === 'listed' && topics.doubt === null) || (sessionsOnly && listing.phase === 'read'));
+  if (ready && !finished) setFinished(true);
   const actions: RowActions = {
     eventFor,
+    opening: !finished && !ready && launch?.hostId === hostId ? launch : undefined,
     onOpenSession: hostEntry.openSession,
     onOpenTopic: (row: TopicRow) => hostEntry.openTopic(row.seed),
     onOpenBoardSession: hostEntry.openBoardSession,

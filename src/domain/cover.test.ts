@@ -14,9 +14,7 @@ function shape(cover: Cover): string {
     case 'none':
       return 'none';
     case 'connection-screen': {
-      const at = cover.steps?.find((mark) => mark.state === 'at' || mark.state === 'failed');
       return `screen ${cover.title}` +
-        (at ? ` @${at.step}${at.state === 'failed' ? ' failed' : ''}` : '') +
         (cover.failure ? `: ${cover.failure.title} [${cover.actions.join(', ')}]` : ` [${cover.actions.join(', ')}]`);
     }
     case 'content':
@@ -41,27 +39,27 @@ describe('coverOf', () => {
     // S12: nothing to attach to.
     ['a Host that is not saved', { missing: 'This Host is no longer saved.' }, 'screen Terminal: This Host is no longer saved. [go-home]'],
     // S1: a first connect.
-    ['before there is an Attach', {}, 'screen Connecting @connecting [go-home]'],
-    ['connecting', { attach: attach({ kind: 'waiting', for: 'connecting' }, false, 'connecting') }, 'screen Connecting @connecting [go-home]'],
-    ['signing in', { attach: attach({ kind: 'waiting', for: 'connecting' }, false, 'signing-in') }, 'screen Connecting @signing-in [go-home]'],
-    ['connected, nothing painted yet', { attach: attach({ kind: 'open' }, false) }, 'screen Connecting @attaching [go-home]'],
+    ['before there is an Attach', {}, 'screen Connecting [go-home]'],
+    ['connecting', { attach: attach({ kind: 'waiting', for: 'connecting' }, false, 'connecting') }, 'screen Connecting [go-home]'],
+    ['signing in', { attach: attach({ kind: 'waiting', for: 'connecting' }, false, 'signing-in') }, 'screen Connecting [go-home]'],
+    ['connected, nothing painted yet', { attach: attach({ kind: 'open' }, false) }, 'screen Connecting [go-home]'],
     ['connected and painted', { attach: attach({ kind: 'open' }, true) }, 'none'],
     // S2: the link drops before the first paint.
-    ['reconnecting before the first paint', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, false, 'connecting') }, 'screen Connecting @connecting [go-home]'],
-    ['a retry that failed before the first paint', { attach: attach({ kind: 'stopped', reason: reason('transport-lost') }, false, 'connecting') }, 'screen Connecting @connecting failed: Connection lost [reconnect, go-home]'],
+    ['reconnecting before the first paint', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, false, 'connecting') }, 'screen Connecting [go-home]'],
+    ['a retry that failed before the first paint', { attach: attach({ kind: 'stopped', reason: reason('transport-lost') }, false, 'connecting') }, 'screen Connecting: Connection lost [reconnect, go-home]'],
     // S3, S4, S10: the link drops while working.
     ['reconnecting over content', { attach: attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting') }, 'content, the Link Watch says'],
     ['restoring over content', { attach: attach({ kind: 'waiting', for: 'restoring' }, true, 'connecting') }, 'content, the Link Watch says'],
     ['an unreachable Host over content', { attach: attach({ kind: 'stopped', reason: reason('host-unreachable') }, true) }, 'content, failure Could not reach dev-box [try-again, go-home]'],
     // S5: a first connect that fails.
-    ['the Identity refused before any paint', { attach: attach({ kind: 'stopped', reason: reason('authentication') }, false, 'signing-in') }, 'screen Connecting @signing-in failed: dev-box did not accept the Identity [edit-host, go-home]'],
+    ['the Identity refused before any paint', { attach: attach({ kind: 'stopped', reason: reason('authentication') }, false, 'signing-in') }, 'screen Connecting: dev-box did not accept the Identity [edit-host, go-home]'],
     // S7: the Session ends.
     ['a Session that ended', { attach: attach({ kind: 'stopped', reason: reason('session-ended') }, true) }, 'content, failure api has ended [choose-session, go-home]'],
     // S8: a Session switch: the Title Sheet says it, not a Banner.
     ['a Session switch', { attach: attach({ kind: 'waiting', for: 'switching' }, true) }, 'content, says nothing'],
     // S11: a changed key waits for the user.
     ['a changed key over content', { attach: attach({ kind: 'waiting', for: 'host-key' }, true) }, 'content, failure dev-box presented a different host key [accept-key, go-home]'],
-    ['a changed key before any paint', { attach: attach({ kind: 'waiting', for: 'host-key' }, false) }, 'screen Connecting @attaching failed: dev-box presented a different host key [accept-key, go-home]'],
+    ['a changed key before any paint', { attach: attach({ kind: 'waiting', for: 'host-key' }, false) }, 'screen Connecting: dev-box presented a different host key [accept-key, go-home]'],
     // S12: Disconnect.
     ['closed on purpose', { attach: attach({ kind: 'stopped', reason: null }, true) }, 'none'],
     ['cancelled by the user', { attach: attach({ kind: 'stopped', reason: reason('user-closed') }, false) }, 'none'],
@@ -73,13 +71,13 @@ describe('coverOf', () => {
 
   // S6: a cold start reopens the Last Place.
   it.each<[string, Lookup, CoverFacts['attach'], string]>([
-    ['looking for the Session', { kind: 'at', step: 'looking-for-session' }, null, 'screen Trying to reconnect @looking-for-session [go-home]'],
-    ['found, attaching', { kind: 'found' }, attach({ kind: 'waiting', for: 'connecting' }, false, 'signing-in'), 'screen Trying to reconnect @attaching [go-home]'],
+    ['looking for the Session', { kind: 'at', step: 'looking-for-session' }, null, 'screen Trying to reconnect [go-home]'],
+    ['found, attaching', { kind: 'found' }, attach({ kind: 'waiting', for: 'connecting' }, false, 'signing-in'), 'screen Trying to reconnect [go-home]'],
     ['found, painted', { kind: 'found' }, attach({ kind: 'open' }, true), 'none'],
-    ['the Session gone', { kind: 'failed', step: 'looking-for-session', reason: null }, null, 'screen Trying to reconnect @looking-for-session failed: api is no longer on dev-box [choose-session, go-home]'],
-    ['the key changed', { kind: 'failed', step: 'checking-host-key', fingerprint: 'SHA256:x' }, null, 'screen Trying to reconnect @checking-host-key failed: dev-box presented a different host key [accept-key, go-home]'],
-    ['the Host unreachable', { kind: 'failed', step: 'connecting', reason: 'timed out' }, null, 'screen Trying to reconnect @connecting failed: Could not reach dev-box [try-again, go-home]'],
-    ['the Attach failing after the visit', { kind: 'found' }, attach({ kind: 'stopped', reason: reason('session-ended') }, false), 'screen Trying to reconnect @attaching failed: api has ended [choose-session, go-home]'],
+    ['the Session gone', { kind: 'failed', step: 'looking-for-session', reason: null }, null, 'screen Trying to reconnect: api is no longer on dev-box [choose-session, go-home]'],
+    ['the key changed', { kind: 'failed', step: 'checking-host-key', fingerprint: 'SHA256:x' }, null, 'screen Trying to reconnect: dev-box presented a different host key [accept-key, go-home]'],
+    ['the Host unreachable', { kind: 'failed', step: 'connecting', reason: 'timed out' }, null, 'screen Trying to reconnect: Could not reach dev-box [try-again, go-home]'],
+    ['the Attach failing after the visit', { kind: 'found' }, attach({ kind: 'stopped', reason: reason('session-ended') }, false), 'screen Trying to reconnect: api has ended [choose-session, go-home]'],
     ['a later drop, once painted', { kind: 'found' }, attach({ kind: 'waiting', for: 'reconnecting' }, true, 'connecting'), 'content, the Link Watch says'],
   ])('is right on a cold start, %s', (_, lookup, current, expected) => {
     expect(shape(coverOf(facts({ lookup, attach: current })))).toBe(expected);

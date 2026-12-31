@@ -86,7 +86,7 @@ import {
   topicSeedParam,
 } from '@/topics/topic-detail';
 import { useCoverAction, useGoHome } from '@/hooks/use-cover-action';
-import { useRouteSession, type RouteSession } from '@/hooks/use-route-session';
+import { useLaunchDeadline, useRouteSession, type RouteSession } from '@/hooks/use-route-session';
 import type { PlaceTab } from '@/storage/records';
 import { base64ToBytes, bytesToBase64 } from '@/lib/base64';
 import { describeError } from '@/lib/describe-error';
@@ -217,6 +217,7 @@ export default function TerminalScreen() {
   const { missing, lookup } = opening;
 
   const goHome = useGoHome(hostId);
+  const launching = useLaunchDeadline(routeSession.launchUntil, !!state?.paintedOnce, hostId, opening);
   // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
   const { raise, notices: raisedNotices } = useRaisedNotices('terminal-action');
   // The ends of writes whose sheet you closed (D2 B).
@@ -1591,6 +1592,7 @@ export default function TerminalScreen() {
 
   return (
     <TerminalHeader
+      launching={launching}
       hostName={hostName}
       title={headerTitle && line && !state?.heldPick ? { ...headerTitle, notice: line } : headerTitle}
       approval={held && !state?.keyChanged && !state?.heldPick && !ended ? <ApprovalBar held={held} answers={answers} /> : null}
@@ -1723,12 +1725,12 @@ export default function TerminalScreen() {
           </TrackpadScroll>
           <LoadingPass animation={animation} interrupt={dim || cover.kind === 'connection-screen' && !!cover.failure}>
             {loading ? (
-              <View style={[StyleSheet.absoluteFill, { backgroundColor: terminal.background }]} testID="switch-loading">
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: chrome.background }]} testID="switch-loading">
                 {transition.confirmed && slots.length ? slots.map((slot) => (
                   <View key={slot.pane.id} style={[styles.paneBox, slot.box]}>
-                    <PaneLoading animation={animation} color={terminal.foreground} />
+                    <PaneLoading animation={animation} color={chrome.controlAccent} />
                   </View>
-                )) : <PaneLoading animation={animation} color={terminal.foreground} />}
+                )) : <PaneLoading animation={animation} color={chrome.controlAccent} />}
               </View>
             ) : null}
           </LoadingPass>
@@ -1901,8 +1903,9 @@ export default function TerminalScreen() {
           fingerprint={opening.lookup?.kind === 'failed' && opening.lookup.step === 'checking-host-key' ? opening.lookup.fingerprint : state?.fingerprint}
           hostId={hostId}
           link={state?.link}
-          interrupt={moving}
-          cover={cover.kind === 'connection-screen' && (!moving || cover.failure) ? cover : null}
+          interrupt={moving || launching}
+          cover={launching ? { kind: 'connection-screen', title: '', failure: null, actions: ['go-home'] }
+            : cover.kind === 'connection-screen' && (!moving || cover.failure) ? cover : null}
           place={missing === null && place.hostName !== '' ? place : null}
           palette={chrome}
           appearance={appearance}

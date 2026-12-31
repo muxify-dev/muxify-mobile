@@ -4,15 +4,7 @@ import { describeConnectionFailure } from '@/tmux/disconnect-reason';
 import type { KeyVerdict } from '@/ssh/host-key';
 import { findEnabledHost, findPlace, placeOwner, type LastPlace, type Place, type Records } from '@/storage/records';
 
-/** What the Connection Screen shows for a cold start, in the order a reconnect goes through them. */
-export const RECONNECT_STEPS = [
-  'connecting',
-  'checking-host-key',
-  'signing-in',
-  'looking-for-session',
-  'attaching',
-] as const;
-export type ReconnectStep = (typeof RECONNECT_STEPS)[number];
+export type ReconnectStep = 'connecting' | 'checking-host-key' | 'signing-in' | 'looking-for-session' | 'attaching';
 
 /** The steps before the Attach: one short visit to the Host to find the Session. */
 export type LookupStep = Exclude<ReconnectStep, 'attaching'>;
@@ -55,21 +47,6 @@ export function placeToReconnect(
 export function placeOfLastPlace(records: Pick<Records, 'places'>, last: LastPlace): Place | null {
   const found = findPlace(records, last.hostId, placeOwner(last.topicId, last.session));
   return found?.session === last.session ? found : null;
-}
-
-export function reconnectStepLabel(step: ReconnectStep): string {
-  switch (step) {
-    case 'connecting':
-      return 'Connecting';
-    case 'checking-host-key':
-      return 'Checking the host key';
-    case 'signing-in':
-      return 'Signing in';
-    case 'looking-for-session':
-      return 'Looking for the Session';
-    case 'attaching':
-      return 'Attaching';
-  }
 }
 
 /**

@@ -13,7 +13,7 @@ import { parseEnvironment } from '@/topics/environment';
 import { deviceHostStore } from '@/storage/device-store';
 import { isLabelOnHost } from '@/domain/host-mark';
 import { QUIET_MS } from '@/domain/viewport-probe';
-import type { Host } from '@/storage/records';
+import { placeOwner, type Host, type PlaceTab } from '@/storage/records';
 import type { TmuxExecResult } from '@/tmux/transport';
 
 import { fakeHostServer, snapshotPush } from './fake-host-server';
@@ -206,7 +206,7 @@ export interface MountOptions {
   /** The settings saved before the app starts; the rest are the defaults. */
   settings?: Partial<Settings> | ((hosts: Host[]) => Partial<Settings>);
   /** The Last Place saved before the app starts: a Session of the Host with the display name. */
-  lastPlace?: { host: string; session: string; topicId?: string };
+  lastPlace?: { host: string; session: string; topicId?: string; tab?: PlaceTab };
   /** The display names of Hosts that cannot be reached from the start: `app.ssh.down` changes it later. */
   unreachable?: string[];
   /**
@@ -400,6 +400,11 @@ export async function mountApp(options: MountOptions = {}) {
     const { host: name, session, topicId } = options.lastPlace;
     const host = hosts.find((each) => each.displayName === name);
     if (!host) throw new Error(`The Last Place names "${name}", which is no Host of mountApp's hosts.`);
+    const { tab } = options.lastPlace;
+    if (tab) await deviceHostStore().rememberPlace({
+      hostId: host.id, session, owner: placeOwner(topicId ?? null, session), tab,
+      window: { id: tab.window, index: 0, name: 'shell' }, pane: '%1', at: new Date().toISOString(),
+    });
     await deviceHostStore().rememberLastPlace({ hostId: host.id, session, topicId: topicId ?? null });
   }
 
@@ -481,6 +486,7 @@ export async function mountApp(options: MountOptions = {}) {
     hosts,
     /** The route on show, as `/terminal`. */
     pathname: () => rendered.getPathname(),
+    searchParams: () => rendered.getSearchParams(),
     waitFor: waitForLabel,
     /** Whether the top screen has something with the label now, with no wait: for what must stay away. */
     shows: (label: string) => targets(label).length > 0,
