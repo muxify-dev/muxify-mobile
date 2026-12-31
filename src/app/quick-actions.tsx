@@ -65,13 +65,15 @@ export default function QuickActionsScreen() {
           }
           modifiers={row}>
           <List.ForEach
+            data={slots}
+            keyExtractor={(action, index) => action ?? `empty-${index}`}
+            recycling={false}
             onMove={(sources, destination) => save(moved(slots, sources, destination))}
             onDelete={(indices) => save(emptied(slots, indices))}>
-            {slots.map((action, index) => {
+            {({ item: action, index }) => {
               const choices = QUICK_ACTION_CATALOG[key].filter((item) => item === action || !slots.includes(item));
               return (
                 <Picker
-                  key={action ?? `empty-${index}`}
                   label={POSITIONS[index]}
                   selection={action ?? 'empty'}
                   onSelectionChange={(value) => {
@@ -88,7 +90,7 @@ export default function QuickActionsScreen() {
                   })}
                 </Picker>
               );
-            })}
+            }}
           </List.ForEach>
         </Section>
         <Section modifiers={row}>

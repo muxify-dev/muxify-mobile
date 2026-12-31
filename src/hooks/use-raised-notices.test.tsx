@@ -29,82 +29,82 @@ function Screen() {
 const fadeOut = () => act(() => { jest.advanceTimersByTime(300); });
 
 /** A press on the Banner, once its pass-through has ended (ADR 0071). */
-function pressOnBanner(label: string) {
-  act(() => clock.advance(PASS_THROUGH_MS));
-  fireEvent.press(screen.getByLabelText(label));
+async function pressOnBanner(label: string) {
+  await act(() => clock.advance(PASS_THROUGH_MS));
+  await fireEvent.press(screen.getByLabelText(label));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.useFakeTimers();
-  render(<Screen />);
+  await render(<Screen />);
 });
 afterEach(() => jest.useRealTimers());
 
 describe('the Events and Notes that an action raises', () => {
-  it('shows a Note for 4 s, then takes it away', () => {
-    act(() => raise.tell('Log copied'));
+  it('shows a Note for 4 s, then takes it away', async () => {
+    await act(() => raise.tell('Log copied'));
     expect(screen.getByText('Log copied')).toBeTruthy();
-    act(() => clock.advance(3_999));
+    await act(() => clock.advance(3_999));
     expect(screen.getByText('Log copied')).toBeTruthy();
-    act(() => clock.advance(1));
-    fadeOut();
+    await act(() => clock.advance(1));
+    await fadeOut();
     expect(screen.queryByText('Log copied')).toBeNull();
   });
 
-  it('offers a way back from a done thing one time', () => {
+  it('offers a way back from a done thing one time', async () => {
     const undo = jest.fn();
-    act(() => raise.offer('Closed 3 Tabs', { label: 'Undo', onPress: undo }));
-    act(() => clock.advance(60_000));
-    pressOnBanner('Undo');
-    fadeOut();
+    await act(() => raise.offer('Closed 3 Tabs', { label: 'Undo', onPress: undo }));
+    await act(() => clock.advance(60_000));
+    await pressOnBanner('Undo');
+    await fadeOut();
     expect(undo).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Closed 3 Tabs')).toBeNull();
   });
 
-  it('keeps an Event on screen however long it takes, until the user closes it', () => {
-    act(() => raise.fail({ title: 'Could not paste', reason: 'No Pane.' }));
-    act(() => clock.advance(60_000));
+  it('keeps an Event on screen however long it takes, until the user closes it', async () => {
+    await act(() => raise.fail({ title: 'Could not paste', reason: 'No Pane.' }));
+    await act(() => clock.advance(60_000));
     expect(screen.getByText('Could not paste')).toBeTruthy();
     expect(screen.getByText('No Pane.')).toBeTruthy();
-    pressOnBanner('Close');
-    fadeOut();
+    await pressOnBanner('Close');
+    await fadeOut();
     expect(screen.queryByText('Could not paste')).toBeNull();
   });
 
-  it('closes the Event on Try again, and runs the action again', () => {
+  it('closes the Event on Try again, and runs the action again', async () => {
     const tryAgain = jest.fn();
-    act(() => raise.fail({ title: 'Could not paste', tryAgain }));
-    pressOnBanner('Try again');
+    await act(() => raise.fail({ title: 'Could not paste', tryAgain }));
+    await pressOnBanner('Try again');
     expect(tryAgain).toHaveBeenCalledTimes(1);
-    fadeOut();
+    await fadeOut();
     expect(screen.queryByText('Could not paste')).toBeNull();
   });
 
-  it('shows the Event of a second failure after Try again fails again', () => {
+  it('shows the Event of a second failure after Try again fails again', async () => {
     let attempts = 0;
     const tryAgain = () => { attempts += 1; raise.fail({ title: `Could not paste (${attempts + 1})`, tryAgain }); };
-    act(() => raise.fail({ title: 'Could not paste (1)', tryAgain }));
-    pressOnBanner('Try again');
+    await act(() => raise.fail({ title: 'Could not paste (1)', tryAgain }));
+    await pressOnBanner('Try again');
     expect(screen.getByText('Could not paste (2)')).toBeTruthy();
   });
 
-  it('closes the Event on its other action too', () => {
+  it('closes the Event on its other action too', async () => {
     const open = jest.fn();
-    act(() => raise.fail({ title: 'Reopen may have happened', also: { label: 'Open Topic', onPress: open } }));
-    pressOnBanner('Open Topic');
+    await act(() => raise.fail({ title: 'Reopen may have happened', also: { label: 'Open Topic', onPress: open } }));
+    await pressOnBanner('Open Topic');
     expect(open).toHaveBeenCalledTimes(1);
-    fadeOut();
+    await fadeOut();
     expect(screen.queryByText('Reopen may have happened')).toBeNull();
   });
 
-  it('shows a second Note for its own 4 s', () => {
-    act(() => raise.tell('Log copied'));
-    act(() => clock.advance(3_000));
-    act(() => raise.tell('Log copied again'));
-    act(() => clock.advance(3_000));
+  it('shows a second Note for its own 4 s', async () => {
+    await act(() => raise.tell('Log copied'));
+    await act(() => clock.advance(3_000));
+    await act(() => raise.tell('Log copied again'));
+    await act(() => clock.advance(3_000));
     expect(screen.getByText('Log copied again')).toBeTruthy();
-    act(() => clock.advance(1_000));
-    fadeOut();
+    await act(() => clock.advance(1_000));
+    await fadeOut();
     expect(screen.queryByText('Log copied again')).toBeNull();
   });
 
@@ -112,10 +112,10 @@ describe('the Events and Notes that an action raises', () => {
     const work = jest.fn<Promise<void>, []>().mockRejectedValueOnce(new Error('Broken pipe')).mockResolvedValueOnce();
     await act(() => raise.attempt(work, (error) => ({ title: 'Could not disconnect', reason: (error as Error).message })));
     expect(screen.getByText('Broken pipe')).toBeTruthy();
-    pressOnBanner('Try again');
+    await pressOnBanner('Try again');
     await act(async () => {});
     expect(work).toHaveBeenCalledTimes(2);
-    fadeOut();
+    await fadeOut();
     expect(screen.queryByText('Could not disconnect')).toBeNull();
   });
 
@@ -125,10 +125,10 @@ describe('the Events and Notes that an action raises', () => {
     expect(screen.queryByLabelText('Try again')).toBeNull();
   });
 
-  it('closes the Event when the source clears it', () => {
-    act(() => raise.fail({ title: 'Could not save settings' }));
-    act(() => raise.clear());
-    fadeOut();
+  it('closes the Event when the source clears it', async () => {
+    await act(() => raise.fail({ title: 'Could not save settings' }));
+    await act(() => raise.clear());
+    await fadeOut();
     expect(screen.queryByText('Could not save settings')).toBeNull();
   });
 });

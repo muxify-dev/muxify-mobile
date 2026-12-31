@@ -9,7 +9,7 @@ export interface NativeException {
 }
 export interface ErrorRuntime {
   RN$registerExceptionListener?: (listener: (error: NativeException) => void) => void;
-  ErrorUtils: ErrorUtils;
+  ErrorUtils: Pick<ErrorUtils, 'getGlobalHandler' | 'setGlobalHandler'>;
 }
 
 export function installErrorHandlers(runtime: ErrorRuntime, record: (error: unknown, fatal: boolean) => void) {

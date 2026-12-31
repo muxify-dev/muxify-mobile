@@ -115,7 +115,10 @@ tap() {
 
 page_on_top() {
   agent-device wait "text=\"$1\"" 20000 >/dev/null 2>&1 || fail "$2"
-  agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 || fail "the Web View has no Header title"
+  agent-device is exists 'id="web-view-title"' >/dev/null 2>&1 && return
+  local since=$SECONDS
+  agent-device wait 'id="web-view-title"' 8000 >/dev/null 2>&1 || fail "the Web View has no Header title"
+  echo "     the Header title came $((SECONDS - since)) s after the page"
 }
 
 # The Web View's Title Sheet, and the Window in it: the Terminal Screen again,
@@ -284,12 +287,13 @@ echo "5/5  a link in the Scrollback opens its page"
 # Out of mouse mode, and with a Scrollback that starts at the link.
 show "printf '\\\\033[?1006l\\\\033[?1000l'"
 on_host "tmux clear-history -t '$PANE'"
-# The link takes eight rows in a row, so that a tap in the middle of the top of
-# the Scrollback hits one of them, wherever the view stops.
-show "for i in 1 2 3 4 5 6 7 8; do echo $BASE/scrolled.html; done; seq 1 $((ROWS * 2))"
+# The link takes sixteen rows in a row, below a few rows that the typed command
+# leaves at the start of the Scrollback. So a tap on row 12 hits one of them,
+# also when the swipes reach the oldest line.
+show "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do echo $BASE/scrolled.html; done; seq 1 $((ROWS * 2))"
 for _ in $(seq 8); do agent-device swipe 200 140 200 440 >/dev/null 2>&1; done
 agent-device wait stable 500 10000 >/dev/null 2>&1
-tap 10 5
+tap 10 12
 page_on_top "link-scrolled-marker" "a tap in the Scrollback did not open the link"
 echo "     the link in the Scrollback opened its page"
 

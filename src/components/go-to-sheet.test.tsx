@@ -29,6 +29,10 @@ jest.mock('expo-router', () => {
     useFocusEffect: (effect: () => void) => { React.useEffect(effect, [effect]); },
   };
 });
+jest.mock('expo-router/react-navigation', () => ({
+  useNavigationState: (select: (state: { routes: { name: string }[] }) => unknown) =>
+    select({ routes: [{ name: 'index' }, { name: mockUnder }, { name: 'go-to' }] }),
+}));
 jest.mock('@expo/ui/swift-ui', () => ({
   Form: 'Form', Host: 'Host', Section: 'Section', TextField: 'TextField',
   useNativeState: (value: string) => ({ value }),

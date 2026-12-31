@@ -39,8 +39,8 @@ it('copies the link of the page and tells it as a Note', async () => {
 });
 
 it('shares the link and opens it in Safari', async () => {
-  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
-  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue();
   await mount('https://github.com/a');
   await act(async () => action('Share…').props.onPress());
   await act(async () => action('Open in Safari').props.onPress());

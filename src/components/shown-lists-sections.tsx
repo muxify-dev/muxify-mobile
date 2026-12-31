@@ -59,17 +59,19 @@ export function ShownListsSections<L extends string>({
         footer={hidden.length === 0 ? footerText : undefined}
         modifiers={[listRowBackground(palette.rowSurface)]}>
         <List.ForEach
+          data={shown}
+          keyExtractor={(list) => list}
+          recycling={false}
           onDelete={(indices) => {
             const list = shown[indices[0]];
             if (list !== undefined) onHide(list);
           }}
           onMove={onMove}>
-          {shown.map((list) =>
+          {({ item: list }) =>
             mustStay(list) ? (
               // SwiftUI drops the delete control of a row it may not delete, so
               // a gray one in its place says the list cannot go.
               <HStack
-                key={list}
                 spacing={ICON_SPACING}
                 modifiers={[
                   deleteDisabled(),
@@ -81,12 +83,11 @@ export function ShownListsSections<L extends string>({
               </HStack>
             ) : (
               <Text
-                key={list}
                 modifiers={[foregroundColor(palette.toolbarTint), accessibilityIdentifier(`${id}-shown-${list}`)]}>
                 {names[list]}
               </Text>
-            ),
-          )}
+            )
+          }
         </List.ForEach>
       </Section>
       {hidden.length > 0 ? (

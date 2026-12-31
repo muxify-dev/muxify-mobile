@@ -92,18 +92,18 @@ const settle = () => act(async () => {});
 const layerClock = createTestClock(0);
 
 /** A press on the Banner, once its pass-through has ended (ADR 0071). */
-function pressOnBanner(label: string) {
-  act(() => layerClock.advance(PASS_THROUGH_MS));
-  fireEvent.press(screen.getByLabelText(label));
+async function pressOnBanner(label: string) {
+  await act(() => layerClock.advance(PASS_THROUGH_MS));
+  await fireEvent.press(screen.getByLabelText(label));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.spyOn(systemClock, 'now').mockImplementation(layerClock.now);
   jest.spyOn(systemClock, 'after').mockImplementation(layerClock.after);
   attach = fakeAttach();
   holder = { current: () => attach as unknown as Attach, disconnect: jest.fn() };
   goHome = jest.fn();
-  render(<Screen />);
+  await render(<Screen />);
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -118,10 +118,10 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
 
   it('shows one Placeholder Pane for each tap, in the frame of the tap, and drops each when its verb ends', async () => {
     const tmux = held();
-    act(() => actions.runVerb('split-right'));
+    await act(() => actions.runVerb('split-right'));
     expect(actions.making.map((each) => each.placeholder)).toEqual([{ kind: 'pane', session: 'work', direction: 'right' }]);
-    act(() => actions.runVerb('split-down'));
-    act(() => actions.runVerb('split-down'));
+    await act(() => actions.runVerb('split-down'));
+    await act(() => actions.runVerb('split-down'));
     expect(actions.making.map((each) => each.placeholder.kind === 'pane' && each.placeholder.direction)).toEqual(['right', 'down', 'down']);
 
     await tmux.answer(1, { kind: 'made', paneId: '%3' });
@@ -129,27 +129,27 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     await tmux.answer(0, { kind: 'made', paneId: '%4' });
     await tmux.answer(2, { kind: 'dropped', reason: 'there was no Connection' });
     expect(screen.getByText('there was no Connection')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Close'));
+    await fireEvent.press(screen.getByLabelText('Close'));
     expect(actions.making).toEqual([]);
     expect(screen.queryByText('Could not split the Pane')).toBeNull();
   });
 
   it('shows a Window Placeholder for New Window', async () => {
     attach.newWindow.mockImplementation(() => new Promise(() => {}));
-    act(() => actions.runVerb('new-window'));
+    await act(() => actions.runVerb('new-window'));
     expect(actions.making.map((each) => each.placeholder)).toEqual([{ kind: 'window', session: 'work' }]);
   });
 
   it.each(['no space for new pane', 'no space for a new pane'])('keeps the refusal in the Placeholder until Close: %s', async (error) => {
     const tmux = held();
-    act(() => actions.runVerb('split-right'));
+    await act(() => actions.runVerb('split-right'));
     await tmux.answer(0, { kind: 'refused', error });
     await settle();
     expect(actions.making).toHaveLength(1);
     expect(screen.queryByText('Could not split the Pane')).toBeNull();
     expect(screen.getByText('No space for a new Pane')).toHaveStyle({ backgroundColor: '#ffc9c5' });
     expect(screen.queryByLabelText('Try again')).toBeNull();
-    fireEvent.press(screen.getByLabelText('Close'));
+    await fireEvent.press(screen.getByLabelText('Close'));
     expect(actions.making).toEqual([]);
   });
 
@@ -157,32 +157,32 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     const tmux = held();
     attach.live.waitFor = 'reconnecting';
     attach.live.typing = 'waiting';
-    act(() => actions.runVerb('split-down'));
+    await act(() => actions.runVerb('split-down'));
     const target = actions.making[0].target;
     expect(screen.getByText('New Pane waits')).toHaveStyle({ backgroundColor: '#ffd9a0' });
     await tmux.answer(0, { kind: 'dropped', reason: 'tmux did not run it within 30 s' });
     expect(screen.getByText('Not split: no link for 30 s')).toHaveStyle({ backgroundColor: '#ffc9c5' });
     const retry = actions.making[0].retry!;
-    act(() => { retry(); retry(); });
+    await act(() => { retry(); retry(); });
     expect(attach.split).toHaveBeenCalledTimes(2);
     expect(attach.reconnect).toHaveBeenCalledTimes(1);
     expect(actions.making[0].target).toBe(target);
     expect(screen.getByText('Waiting for link…')).toBeTruthy();
     const watch = attach.split.mock.calls[1][2]!;
-    fireEvent.press(screen.getByLabelText('Close'));
+    await fireEvent.press(screen.getByLabelText('Close'));
     expect(watch.signal.aborted).toBe(true);
     expect(actions.making).toEqual([]);
   });
 
   it('reports an unanswered send without offering to repeat it', async () => {
     const tmux = held();
-    act(() => actions.runVerb('split-down'));
+    await act(() => actions.runVerb('split-down'));
     const watch = attach.split.mock.calls[0][2]!;
     const close = actions.making[0].close;
-    act(() => { watch.show('sending'); close(); });
+    await act(() => { watch.show('sending'); close(); });
     expect(watch.signal.aborted).toBe(false);
     expect(screen.getByText('Splitting…')).toBeTruthy();
-    act(() => watch.show('unknown'));
+    await act(() => watch.show('unknown'));
     expect(screen.getByText('Not known yet')).toHaveStyle({ backgroundColor: '#ffd9a0' });
     expect(screen.getByText('The app checks when the link is back.')).toBeTruthy();
     expect(screen.queryByLabelText('Try again')).toBeNull();
@@ -194,15 +194,15 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
 describe('Try again on the Terminal menu', () => {
   it('splits the Pane the user first split, after the user went to another Pane', async () => {
     attach.split.mockRejectedValueOnce(new Error('no space for new pane'));
-    act(() => actions.runVerb('split-right'));
+    await act(() => actions.runVerb('split-right'));
     await settle();
     expect(screen.queryByText('Could not split the Pane')).toBeNull();
     expect(screen.getByText('no space for new pane')).toBeTruthy();
 
     attach.live.active = '%2';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    await fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
-    act(() => layerClock.advance(1000));
+    await act(() => layerClock.advance(1000));
     expect(attach.selectPane).toHaveBeenCalledWith('%1');
     expect(attach.selectPane.mock.invocationCallOrder[0]).toBeLessThan(attach.split.mock.invocationCallOrder[1]);
     expect(attach.split).toHaveBeenCalledTimes(2);
@@ -211,14 +211,14 @@ describe('Try again on the Terminal menu', () => {
 
   it('never queues a Pane pick to retry a Split on an inactive Pane while offline', async () => {
     attach.split.mockRejectedValueOnce(new Error('no reply'));
-    act(() => actions.runVerb('split-down'));
+    await act(() => actions.runVerb('split-down'));
     await settle();
     attach.live.active = '%2';
     attach.live.typing = 'waiting';
     attach.live.waitFor = 'reconnecting';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    await fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
-    act(() => layerClock.advance(1000));
+    await act(() => layerClock.advance(1000));
     expect(attach.selectPane).not.toHaveBeenCalled();
     expect(attach.split).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The Pane is no longer active.')).toBeTruthy();
@@ -226,14 +226,14 @@ describe('Try again on the Terminal menu', () => {
 
   it('splits nothing when the Pane is gone, and says so without a Try again', async () => {
     attach.split.mockRejectedValueOnce(new Error('no space for new pane'));
-    act(() => actions.runVerb('split-down'));
+    await act(() => actions.runVerb('split-down'));
     await settle();
 
     attach.live.panes = ['%2'];
     attach.live.active = '%2';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    await fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
-    act(() => layerClock.advance(1000));
+    await act(() => layerClock.advance(1000));
     expect(attach.split).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The Pane is gone.')).toBeTruthy();
     expect(screen.queryByLabelText('Try again')).toBeNull();
@@ -241,38 +241,38 @@ describe('Try again on the Terminal menu', () => {
 
   it('adds no Window to another Session the Terminal went to', async () => {
     attach.newWindow.mockRejectedValueOnce(new Error('index in use'));
-    act(() => actions.runVerb('new-window'));
+    await act(() => actions.runVerb('new-window'));
     await settle();
     expect(screen.getByText('index in use')).toBeTruthy();
 
     attach.live.sessionName = 'logs';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    await fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
-    act(() => layerClock.advance(1000));
+    await act(() => layerClock.advance(1000));
     expect(attach.newWindow).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The Terminal is no longer on work.')).toBeTruthy();
   });
 
   it('does not retry on a replacement Session with the same name', async () => {
     attach.newWindow.mockRejectedValueOnce(new Error('index in use'));
-    act(() => actions.runVerb('new-window'));
+    await act(() => actions.runVerb('new-window'));
     await settle();
     attach.live.sessionId = '$2';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    await fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
-    act(() => layerClock.advance(1000));
+    await act(() => layerClock.advance(1000));
     expect(attach.newWindow).toHaveBeenCalledTimes(1);
     expect(screen.getByText('The Terminal is no longer on work.')).toBeTruthy();
   });
 
   it('adds the Window on Try again while the Terminal is on the same Session, in any Pane', async () => {
     attach.newWindow.mockRejectedValueOnce(new Error('index in use'));
-    act(() => actions.runVerb('new-window'));
+    await act(() => actions.runVerb('new-window'));
     await settle();
     attach.live.active = '%2';
-    fireEvent.press(screen.getByLabelText('Try again'));
+    await fireEvent.press(screen.getByLabelText('Try again'));
     await settle();
-    act(() => layerClock.advance(1000));
+    await act(() => layerClock.advance(1000));
     expect(attach.newWindow).toHaveBeenCalledTimes(2);
     expect(attach.selectPane).not.toHaveBeenCalled();
   });
@@ -285,7 +285,7 @@ describe('Try again on the Terminal menu', () => {
   ] as const)('a late Settle leaves %s open', async (_, move) => {
     const done = actions.disconnect;
     move();
-    act(done);
+    await act(done);
     await settle();
     expect(holder.disconnect).not.toHaveBeenCalled();
     expect(goHome).not.toHaveBeenCalled();
@@ -294,7 +294,7 @@ describe('Try again on the Terminal menu', () => {
   it('a late Settle does not cancel a Session pick that is still in progress', async () => {
     const move = sessionSwitch(holder as unknown as AttachHolder);
     move.pick();
-    act(actions.disconnect);
+    await act(actions.disconnect);
     move.cancel();
     await settle();
     expect(holder.disconnect).not.toHaveBeenCalled();
@@ -303,10 +303,10 @@ describe('Try again on the Terminal menu', () => {
 
   it('a retry after Settle leaves the next Session open', async () => {
     holder.disconnect.mockRejectedValueOnce(new Error('Broken pipe'));
-    act(actions.disconnect);
+    await act(actions.disconnect);
     await settle();
     attach = fakeAttach();
-    pressOnBanner('Try again');
+    await pressOnBanner('Try again');
     await settle();
     expect(holder.disconnect).toHaveBeenCalledTimes(1);
     expect(goHome).not.toHaveBeenCalled();
@@ -314,7 +314,7 @@ describe('Try again on the Terminal menu', () => {
 
   it('stays on an Attach opened before the old disconnect finishes', async () => {
     holder.disconnect.mockResolvedValueOnce();
-    act(() => {
+    await act(() => {
       actions.disconnect();
       attach = fakeAttach();
     });
@@ -325,12 +325,12 @@ describe('Try again on the Terminal menu', () => {
 
   it('recognizes the Session that Settle renames when only the Topic knew its id', async () => {
     attach.live.sessionId = null;
-    screen.rerender(<Screen />);
+    await screen.rerender(<Screen />);
     const done = actions.disconnect;
     attach.live.sessionId = '$1';
     attach.live.sessionName = 'short';
     holder.disconnect.mockImplementationOnce(async () => { holder.current = () => null; });
-    act(done);
+    await act(done);
     await settle();
     expect(goHome).toHaveBeenCalledTimes(1);
   });
@@ -338,7 +338,7 @@ describe('Try again on the Terminal menu', () => {
   it('goes Home when Settle stops the Session before the Host replies', async () => {
     attach.live.sessionId = null;
     holder.disconnect.mockImplementationOnce(async () => { holder.current = () => null; });
-    act(actions.disconnect);
+    await act(actions.disconnect);
     await settle();
     expect(goHome).toHaveBeenCalledTimes(1);
   });
@@ -348,10 +348,10 @@ describe('Try again on the Terminal menu', () => {
       holder.current = () => null;
       throw new Error('Broken pipe');
     });
-    act(actions.disconnect);
+    await act(actions.disconnect);
     await settle();
     expect(goHome).not.toHaveBeenCalled();
-    pressOnBanner('Try again');
+    await pressOnBanner('Try again');
     await settle();
     expect(goHome).toHaveBeenCalledTimes(1);
     expect(holder.disconnect).toHaveBeenCalledTimes(1);
@@ -359,12 +359,12 @@ describe('Try again on the Terminal menu', () => {
 
   it('disconnects on Try again, and then goes to the Host', async () => {
     holder.disconnect.mockRejectedValueOnce(new Error('Broken pipe')).mockImplementationOnce(async () => { holder.current = () => null; });
-    act(() => actions.disconnect());
+    await act(() => actions.disconnect());
     await settle();
     expect(screen.getByText('Could not disconnect')).toBeTruthy();
     expect(goHome).not.toHaveBeenCalled();
 
-    pressOnBanner('Try again');
+    await pressOnBanner('Try again');
     await settle();
     expect(holder.disconnect).toHaveBeenCalledTimes(2);
     expect(goHome).toHaveBeenCalledTimes(1);
@@ -378,11 +378,11 @@ describe('a paste that fails', () => {
     attach.paste.mockRejectedValueOnce(new Error('No Connection'));
     const destination = () => attach as unknown as Attach;
     const paste = () => void pasteInto(destination, raise, text, paste);
-    act(paste);
+    await act(paste);
     await settle();
     expect(screen.getByText('Could not paste')).toBeTruthy();
 
-    pressOnBanner('Try again');
+    await pressOnBanner('Try again');
     await settle();
     expect(attach.paste).toHaveBeenCalledTimes(2);
     expect(attach.paste.mock.calls[1]?.[0]).toEqual({ kind: 'text', text: 'make test' });
@@ -390,7 +390,7 @@ describe('a paste that fails', () => {
 
   it('says why when the Pane no longer takes keys, rather than pasting nothing', async () => {
     const paste = () => void pasteInto(() => null, raise, text, paste);
-    act(paste);
+    await act(paste);
     await settle();
     expect(screen.getByText('The Pane does not take keys now.')).toBeTruthy();
     expect(screen.getByLabelText('Try again')).toBeTruthy();
@@ -400,7 +400,7 @@ describe('a paste that fails', () => {
     attach.paste.mockRejectedValueOnce(new Error('No Connection'));
     const dispose = jest.fn();
     const image = async (): Promise<Paste> => ({ kind: 'image', file: { dispose } as unknown as Extract<Paste, { kind: 'image' }>['file'] });
-    act(() => void pasteInto(() => attach as unknown as Attach, raise, image));
+    await act(() => void pasteInto(() => attach as unknown as Attach, raise, image));
     await settle();
     expect(screen.getByText('Could not paste')).toBeTruthy();
     expect(screen.queryByLabelText('Try again')).toBeNull();
@@ -410,7 +410,7 @@ describe('a paste that fails', () => {
 
 describe('Paste Path from the Go to sheet', () => {
   it('types the path at the prompt of the active Pane in the Terminal View, quoted for the shell, and sends nothing', async () => {
-    act(() => actions.pastePath('/work/my notes', 'terminal'));
+    await act(() => actions.pastePath('/work/my notes', 'terminal'));
     await settle();
     expect(attach.paste).toHaveBeenCalledTimes(1);
     expect(attach.paste.mock.calls[0]?.[0]).toEqual({ kind: 'text', text: "'/work/my notes'" });
@@ -418,33 +418,33 @@ describe('Paste Path from the Go to sheet', () => {
   });
 
   it('types a plain path as it is', async () => {
-    act(() => actions.pastePath('/work/game_server.git', 'terminal'));
+    await act(() => actions.pastePath('/work/game_server.git', 'terminal'));
     await settle();
     expect(attach.paste.mock.calls[0]?.[0]).toEqual({ kind: 'text', text: '/work/game_server.git' });
   });
 
   it('says why when the Pane does not take keys, and pastes on Try again once it does', async () => {
     attach.live.typing = 'waiting';
-    act(() => actions.pastePath('/work/api', 'terminal'));
+    await act(() => actions.pastePath('/work/api', 'terminal'));
     await settle();
     expect(screen.getByText('The Pane does not take keys now.')).toBeTruthy();
 
     attach.live.typing = 'open';
-    pressOnBanner('Try again');
+    await pressOnBanner('Try again');
     await settle();
     expect(attach.paste.mock.calls[0]?.[0]).toEqual({ kind: 'text', text: '/work/api' });
   });
 
   it('puts the raw path in the Composer Draft of the active Pane in the Chat View, after its text, and sends nothing', async () => {
-    act(() => actions.pastePath('/work/my notes', 'chat'));
+    await act(() => actions.pastePath('/work/my notes', 'chat'));
     expect(attach.composer.draft('%1').text).toBe('/work/my notes');
 
-    act(() => attach.composer.edit('%1', 'look at'));
-    act(() => actions.pastePath('/work/api', 'chat'));
+    await act(() => attach.composer.edit('%1', 'look at'));
+    await act(() => actions.pastePath('/work/api', 'chat'));
     expect(attach.composer.draft('%1').text).toBe('look at /work/api');
 
-    act(() => attach.composer.edit('%1', 'look at\n'));
-    act(() => actions.pastePath('/work/api', 'chat'));
+    await act(() => attach.composer.edit('%1', 'look at\n'));
+    await act(() => actions.pastePath('/work/api', 'chat'));
     expect(attach.composer.draft('%1').text).toBe('look at\n/work/api');
     expect(attach.composer.draft('%2').text).toBe('');
     expect(attach.paste).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@ import { installErrorHandlers, type ErrorRuntime, type NativeException } from '.
 const report: NativeException = { message: 'render failed', isFatal: true, componentStack: 'at Header',
   stack: [{ methodName: 'render', file: 'index.js', lineNumber: 12, column: 4 }] };
 
-type Handler = (error: unknown, isFatal?: boolean) => void;
+type Handler = ReturnType<ErrorRuntime['ErrorUtils']['getGlobalHandler']>;
 
 function runtime() {
   let native: ((report: NativeException) => void) | undefined;

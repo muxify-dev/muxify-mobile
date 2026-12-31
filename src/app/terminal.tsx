@@ -7,11 +7,11 @@ import { sessionSwitch } from '@/tmux/session-switch';
 import { TerminalView, type TerminalKeyboard, type TerminalPasteEvent, type TerminalViewRef } from 'expo-libghostty';
 import { File } from 'expo-file-system';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
-import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRouter, type NativeStackNavigationProp } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -248,7 +248,7 @@ export default function TerminalScreen() {
   /** Scroll distance not yet worth a notch of the wheel. */
   const carriedLines = useRef(0);
   const keyboard = useKeyboard();
-  const rootView = useRef<View>(null);
+  const rootView = useRef<ViewInstance>(null);
   const [rootBounds, setRootBounds] = useState<ScreenRect>({ x: 0, y: 0, width: 0, height: 0 });
   const [composerOpen, setComposerOpen] = useState(false);
   /** Whether the user wants the keyboard in the Composer that Options opened. It has no Intent: the Attach's is the Pane's. */
@@ -337,11 +337,7 @@ export default function TerminalScreen() {
 
   const [selectionArea, setSelectionArea] = useState<Extent | null>(null);
   const selecting = selectionArea !== null;
-  const [screenFocused, setScreenFocused] = useState(navigation.isFocused());
-  useFocusEffect(useCallback(() => {
-    setScreenFocused(true);
-    return () => setScreenFocused(false);
-  }, []));
+  const screenFocused = useIsFocused();
   /**
    * The active Pane's view: the Chat View where an Agent runs in it (and the
    * user has not chosen the Terminal View), else the Terminal View.
@@ -2091,7 +2087,6 @@ function PaneSurfaceView({
     () => ({
       transform: [{ translateX: part === 'moves' ? offset.get() : part === 'waits' ? width : 0 }],
     }),
-    [part, width, offset],
   );
 
   return (

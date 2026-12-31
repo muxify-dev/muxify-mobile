@@ -1,8 +1,8 @@
 diff --git a/ios/RNSScreenStack.mm b/ios/RNSScreenStack.mm
-index 192f5d2c77192f323844b0d11ee179081891e7a4..61e00e9b552b6ecbb5d2b84ba75e8b89edd78e0c 100644
+index 1f5bdf5..17e6e98 100644
 --- a/ios/RNSScreenStack.mm
 +++ b/ios/RNSScreenStack.mm
-@@ -167,6 +167,14 @@ @implementation RNSPanGestureRecognizer
+@@ -253,6 +253,14 @@ @implementation RNSPanGestureRecognizer
  @end
  #endif
  
@@ -17,7 +17,7 @@ index 192f5d2c77192f323844b0d11ee179081891e7a4..61e00e9b552b6ecbb5d2b84ba75e8b89
  @implementation RNSScreenStackView {
    UINavigationController *_controller;
    NSMutableArray<RNSScreenView *> *_reactSubviews;
-@@ -319,9 +327,11 @@ - (void)reactAddControllerToClosestParent:(UIViewController *)controller
+@@ -421,9 +429,11 @@ - (void)reactAddControllerToClosestParent:(UIViewController *)controller
          [self addSubview:controller.view];
  #if !TARGET_OS_TV
          _controller.interactivePopGestureRecognizer.delegate = self;
@@ -29,7 +29,7 @@ index 192f5d2c77192f323844b0d11ee179081891e7a4..61e00e9b552b6ecbb5d2b84ba75e8b89
          }
  #endif // Check for iOS >= 26.0
  #endif
-@@ -1192,8 +1202,11 @@ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+@@ -1308,8 +1318,11 @@ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
    }
  #endif // check for iOS >= 26
  
