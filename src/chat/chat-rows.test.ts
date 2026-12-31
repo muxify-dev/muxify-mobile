@@ -128,6 +128,7 @@ describe('the Status row', () => {
     expect(statusLine({ agent: 'claude', status: 'working', since: NOW - 120_000, now: NOW })).toBe('Claude Code · working · 2 min ago');
     expect(statusLine({ agent: 'membr', status: 'done', since: NOW + 30_000, now: NOW })).toBe('membr · done · just now');
     expect(statusLine({ agent: 'pi', status: null, since: NOW, now: NOW })).toBe('No turn yet');
+    expect(statusLine({ agent: 'codex', status: 'working', autoReview: true, since: NOW - 120_000, now: NOW })).toBe('Codex · working · Auto-review');
     expect(formatSince(59_999)).toBe('just now');
     expect(formatSince(3 * 3_600_000)).toBe('3 h ago');
     expect(formatSince(50 * 3_600_000)).toBe('2 d ago');

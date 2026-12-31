@@ -32,11 +32,13 @@ export interface ConversationState {
   adapterFailure: AdapterFailure | null;
   /** What the last `head` said: why the Pane takes no input for this conversation. */
   sendOff: string | null;
+  /** What the last `head` said: the Agent's own reviewer decides on a request now. */
+  autoReview: boolean;
 }
 
 export const emptyConversation: ConversationState = {
   id: null, agent: null, starting: false, status: null, count: 0, entries: [], markers: [], turns: {}, clockOffset: 0,
-  approvals: [], subagents: null, tasks: null, verbs: [], adapterFailure: null, sendOff: null,
+  approvals: [], subagents: null, tasks: null, verbs: [], adapterFailure: null, sendOff: null, autoReview: false,
 };
 
 /**
@@ -66,6 +68,7 @@ export function reduceConversation(state: ConversationState, item: ConversationI
         verbs: head.verbs,
         adapterFailure: head.adapterFailure,
         sendOff: head.sendOff,
+        autoReview: head.autoReview,
       };
     }
     case 'entry': {

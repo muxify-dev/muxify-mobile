@@ -433,16 +433,17 @@ export function formatSince(ms: number): string {
 }
 
 /**
- * The Agent, its Status and the time since it changed. What runs comes last: "1 sub-agent · 2 shells · 1 monitor
- * active", each part only when its count is not 0.
+ * The Agent, its Status and the time since it changed, or "Auto-review" while its own reviewer decides. What runs
+ * comes last: "1 sub-agent · 2 shells · 1 monitor active", each part only when its count is not 0.
  */
-export function statusLine({ agent, status, since, now, active = NOTHING_ACTIVE }: Pick<ConversationState, 'agent' | 'status'> & {
+export function statusLine({ agent, status, autoReview = false, since, now, active = NOTHING_ACTIVE }: Pick<ConversationState, 'agent' | 'status'> & {
+  autoReview?: boolean;
   since: number;
   now: number;
   active?: ActiveCounts;
 }): string {
   const name = agent === null ? '' : `${agentName(agent)} · `;
-  const line = status === null ? 'No turn yet' : `${name}${STATUS_WORD[status]} · ${formatSince(now - since)}`;
+  const line = status === null ? 'No turn yet' : `${name}${STATUS_WORD[status]} · ${autoReview ? 'Auto-review' : formatSince(now - since)}`;
   const words = activeWords(active);
   return words === '' ? line : `${line} · ${words}`;
 }

@@ -13,6 +13,10 @@ describe('stopOffered', () => {
     expect(stopOffered(conversation())).toBe(true);
   });
 
+  it('is on offer during an Auto-review: no dialog is open that Esc would answer', () => {
+    expect(stopOffered(conversation({ agent: 'codex', autoReview: true }))).toBe(true);
+  });
+
   it('is not on offer unless the Status is working', () => {
     for (const status of ['done', 'failed', 'blocked', null] as const) expect(stopOffered(conversation({ status }))).toBe(false);
   });
