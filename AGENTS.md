@@ -24,7 +24,7 @@ On a computer with `IOS_TESTFLIGHT_UPLOAD=asc` in its environment, the upload ne
 
 ## Shared scripts
 
-`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files, `scripts/local_check.py` and `scripts/ios-scripts` are the originals. Other repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. `update` also adds each shared file that a repository lacks. With file names, both look only at those files, as Muxify does for `local_check.py`. So keep each one free of anything about Muxify, and add a line to its test when you change it.
+`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files, `scripts/local_check.py` and `scripts/shared-scripts` are the originals. Other repositories have copies, which `scripts/shared-scripts check` compares with `master` here and `scripts/shared-scripts update` renews. `update` also adds each shared file that a repository lacks. With file names, both look only at those files, as Muxify does for `local_check.py`. So keep each one free of anything about Muxify, and add a line to its test when you change it.
 
 ## Before merge
 

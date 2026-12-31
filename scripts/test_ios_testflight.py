@@ -1,4 +1,4 @@
-"""Tests of scripts/ios-testflight and scripts/ios-scripts: python3 -I -m unittest discover -s scripts -p 'test_*.py'
+"""Tests of scripts/ios-testflight and scripts/shared-scripts: python3 -I -m unittest discover -s scripts -p 'test_*.py'
 
 Each test runs the real script in a small git repository with a fake xcodebuild first on PATH. The fake writes each
 call to a log and makes an archive with the numbers it got, so a test asserts what would go to Apple.
@@ -372,20 +372,20 @@ class IosScriptsTest(unittest.TestCase):
         self.originals.mkdir(parents=True)
         self.copies.mkdir(parents=True)
         for name in ('ios-install', 'ios-install.mk', 'ios-testflight', 'ios-testflight.mk', 'local_check.py',
-                     'ios-scripts'):
+                     'shared-scripts'):
             shutil.copy(SCRIPTS/name, self.originals/name)
         git(self.originals.parent, 'init', '-q')
         git(self.originals.parent, 'add', '.')
         git(self.originals.parent, 'commit', '-qm', 'one')
-        shutil.copy(SCRIPTS/'ios-scripts', self.copies/'ios-scripts')
+        shutil.copy(SCRIPTS/'shared-scripts', self.copies/'shared-scripts')
         for name in ('ios-testflight', 'ios-testflight.mk'):
             (self.copies/name).touch()
         self.makefile = self.copies.parent/'Makefile'
         self.makefile.write_text('include scripts/ios-install.mk\ninclude scripts/ios-testflight.mk\n')
 
     def run_script(self, *args, source=None):
-        return subprocess.run([str(self.copies/'ios-scripts'), *args], capture_output=True, text=True, timeout=30,
-                              env={**os.environ, 'IOS_SCRIPTS_FROM': str(source or self.originals)})
+        return subprocess.run([str(self.copies/'shared-scripts'), *args], capture_output=True, text=True, timeout=30,
+                              env={**os.environ, 'SHARED_SCRIPTS_FROM': str(source or self.originals)})
 
     def test_update_fills_and_adds_every_file_and_then_check_passes(self):
         result = self.run_script('check')
@@ -414,8 +414,8 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(line, result.stderr)
 
-    def test_one_update_adds_a_file_that_only_the_newest_ios_scripts_knows(self):
-        newest = self.originals/'ios-scripts'
+    def test_one_update_adds_a_file_that_only_the_newest_shared_scripts_knows(self):
+        newest = self.originals/'shared-scripts'
         newest.write_text(newest.read_text().replace('FILES=(', 'FILES=(ios-new '))
         (self.originals/'ios-new').write_text('#!/bin/bash\n# ios-new 1 - the original\n')
         result = self.run_script('update')
@@ -427,12 +427,12 @@ class IosScriptsTest(unittest.TestCase):
         for name in ('ios-testflight', 'ios-testflight.mk'):
             (self.copies/name).unlink()
         self.makefile.write_text('')
-        newest = self.originals/'ios-scripts'
+        newest = self.originals/'shared-scripts'
         newest.write_text(newest.read_text() + '# newer\n')
         self.assertEqual(self.run_script('check', 'local_check.py').returncode, 1)
         result = self.run_script('update', 'local_check.py')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(sorted(path.name for path in self.copies.iterdir()), ['ios-scripts', 'local_check.py'])
+        self.assertEqual(sorted(path.name for path in self.copies.iterdir()), ['local_check.py', 'shared-scripts'])
         self.assertRegex((self.copies/'local_check.py').read_text().splitlines()[1],
                          r'^# local_check.py 1 - a copy of muxify-dev/muxify-mobile scripts/local_check.py @ [0-9a-f]{7}; ')
         self.assertTrue(os.access(self.copies/'local_check.py', os.X_OK))
