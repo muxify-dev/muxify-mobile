@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:slow-topic
-# e2e proves: `src/components/connection-screen.tsx` `src/app/terminal.tsx` `src/components/home-host-feed.tsx` `src/hooks/use-host-entry.ts` `src/tmux/session-switch.ts` `src/tmux/attach-holder.ts`
+# e2e proves: `e2e/lib/SlowTopic.swift` `src/components/connection-screen.tsx` `src/app/terminal.tsx` `src/components/home-host-feed.tsx` `src/hooks/use-host-entry.ts` `src/tmux/session-switch.ts` `src/tmux/attach-holder.ts`
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -uo pipefail
@@ -105,11 +105,25 @@ for delay in 3000 6000; do
   stage down "Dev Host does not answer. Trying again." 15000 18000
   stage needs "Still no answer. Check that Dev Host is on and that this phone is online." 50000 60000
   ad wait 'label="Try now"' 3000 >/dev/null || fail "missing Try now"
+  ad press 'role=button label="Try now"' >/dev/null || fail "cannot retry"
+  capture retry
   link_fault off terminal.stops || fail "no tmux reply"
   link_fault off connection.slow || fail "no recovery"
   ad wait absent 'id="switch-loading"' 30000 >/dev/null || fail "switch did not finish"
   ad wait absent 'id="switch-status"' 5000 >/dev/null || fail "status stayed"
   back_to_home
+  if [ "$delay" = 6000 ]; then
+    ad close >/dev/null
+    ad open "$APP" --platform ios --relaunch >/dev/null || fail "no Home for sign-in"
+    ad wait 'label="Topic One, on Dev Host"' 25000 >/dev/null || fail "no Topic for sign-in"
+    link_fault on connection.sign-in-refused '{"host":"e2e-dev"}' || fail "no refusal"
+    tap One "Dev Host"
+    ad wait 'label="Dev Host did not accept the sign-in."' 7000 >/dev/null || fail "missing refusal"
+    ad wait 'label="Edit Host"' 3000 >/dev/null || fail "missing Edit Host"
+    wait_until 4 "the open header" header_ready || fail "header still moving"
+    capture refused
+    link_fault off connection.sign-in-refused || fail "could not clear refusal"
+  fi
   cat "$HERE/lib/Screen.swift" "$HERE/lib/SlowTopic.swift" >"$ROOT/slow-topic.swift"
   swift "$ROOT/slow-topic.swift" "$shots" || fail "the opening picture changed"
   ad close >/dev/null
