@@ -25,7 +25,10 @@ export async function stageFile(uri: string, name: string, image: boolean): Prom
     await new File(uri).copy(local);
     return {
       id, uri: local.uri, name: clean, size: local.size, image,
-      open: () => local.open(FileMode.ReadOnly),
+      open: () => {
+        const handle = local.open(FileMode.ReadOnly);
+        return { readBytes: (length) => handle.readBytesSync(length), close: () => handle.close() };
+      },
       dispose: () => { if (directory.exists) directory.delete(); },
     };
   } catch (error) {

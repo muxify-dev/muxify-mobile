@@ -3,7 +3,7 @@ import './native-menus';
 import { fireEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import type { ReactTestInstance } from 'react-test-renderer';
+import type { TestInstance } from 'test-renderer';
 
 import type { ChatListEvent, WireRow } from '@/chat/chat-list-contract';
 import { deviceSettingsStore } from '@/settings/device-settings';
@@ -104,7 +104,7 @@ jest.mock('expo-file-system', () => {
     get exists() { return files.has(this.uri); }
     get name() { return this.uri.split('/').pop() ?? ''; }
     create() { files.set(this.uri, ''); }
-    write(contents: string) { files.set(this.uri, contents); }
+    writeSync(contents: string) { files.set(this.uri, contents); }
     async text() { return files.get(this.uri) ?? ''; }
     textSync() { return files.get(this.uri) ?? ''; }
     delete() { files.delete(this.uri); }
@@ -251,24 +251,27 @@ interface HeaderItem {
 
 /** One thing a tap can reach: a node of the screen, or an item of its header bar. */
 type Target =
-  | { kind: 'node'; node: ReactTestInstance }
-  | { kind: 'header'; config: ReactTestInstance; item: HeaderItem };
+  | { kind: 'node'; node: TestInstance }
+  | { kind: 'header'; config: TestInstance; item: HeaderItem };
+
+/** The node and everything under it that `matches`. */
+const nodesIn = (node: TestInstance, matches: (each: TestInstance) => boolean) => node.queryAll(matches, { includeSelf: true });
 
 /**
  * The screen on top of the stack: the last one that iOS does not hide. A
  * sheet is on top of the screen it covers; the screens under a push are
  * hidden.
  */
-function topScreen(): ReactTestInstance {
-  const shown = screen.UNSAFE_root.findAll((node) => String(node.type) === 'RNSScreen' && node.props['aria-hidden'] !== true);
+function topScreen(): TestInstance {
+  const shown = nodesIn(screen.container, (node) => String(node.type) === 'RNSScreen' && node.props['aria-hidden'] !== true);
   const top = shown[shown.length - 1];
   if (!top) throw new Error('No screen is on show.');
   return top;
 }
 
 /** Whether the node is in a sheet that is not up: the harness renders a BottomSheet's content always, iOS only while it is presented. */
-function inClosedSheet(node: ReactTestInstance): boolean {
-  for (let at: ReactTestInstance | null = node; at; at = at.parent) {
+function inClosedSheet(node: TestInstance): boolean {
+  for (let at: TestInstance | null = node; at; at = at.parent) {
     if (String(at.type) === 'BottomSheet' && at.props.isPresented !== true) return true;
   }
   return false;
@@ -282,10 +285,9 @@ function namesLabel(has: string, label: string): boolean {
 /** What has the label on the top screen: its nodes, then the items of its header bar and their menus. */
 function targets(label: string): Target[] {
   const top = topScreen();
-  const found: Target[] = top
-    .findAll((node) => typeof node.type === 'string' && String(node.type) !== 'Section' && node.props.hidden !== true && labelsOf(node.props).some((each) => namesLabel(each, label)) && !inClosedSheet(node))
+  const found: Target[] = nodesIn(top, (node) => typeof node.type === 'string' && String(node.type) !== 'Section' && node.props.hidden !== true && labelsOf(node.props).some((each) => namesLabel(each, label)) && !inClosedSheet(node))
     .map((node) => ({ kind: 'node', node }));
-  for (const config of top.findAll((node) => String(node.type) === 'RNSScreenStackHeaderConfig')) {
+  for (const config of nodesIn(top, (node) => String(node.type) === 'RNSScreenStackHeaderConfig')) {
     const visit = (items: HeaderItem[] | undefined) => {
       for (const item of items ?? []) {
         if (item.hidden) continue;
@@ -306,11 +308,11 @@ function targets(label: string): Target[] {
 function drop(label: string, onto: string): void {
   const [from] = targets(label);
   if (from?.kind !== 'node') throw new Error(`No row with the label "${label}".`);
-  let list: ReactTestInstance | null = from.node;
+  let list: TestInstance | null = from.node;
   while (list && typeof list.props.onMove !== 'function') list = list.parent;
   if (!list) throw new Error(`"${label}" is in no list that takes a drag.`);
-  const rows = list.children.filter((child): child is ReactTestInstance => typeof child !== 'string');
-  const index = (each: string) => rows.findIndex((row) => row.findAll((node) => labelsOf(node.props).includes(each)).length > 0);
+  const rows = list.children.filter((child): child is TestInstance => typeof child !== 'string');
+  const index = (each: string) => rows.findIndex((row) => nodesIn(row, (node) => labelsOf(node.props).includes(each)).length > 0);
   const [source, target] = [index(label), index(onto)];
   if (target < 0) throw new Error(`No row with the label "${onto}" in the list of "${label}".`);
   list.props.onMove([source], target > source ? target + 1 : target);
@@ -324,11 +326,11 @@ function drop(label: string, onto: string): void {
 function swipeDelete(label: string): void {
   const [from] = targets(label);
   if (from?.kind !== 'node') throw new Error(`No row with the label "${label}".`);
-  let list: ReactTestInstance | null = from.node;
+  let list: TestInstance | null = from.node;
   while (list && typeof list.props.onDelete !== 'function') list = list.parent;
   if (!list) throw new Error(`"${label}" is in no list that deletes a row.`);
-  const rows = list.children.filter((child): child is ReactTestInstance => typeof child !== 'string');
-  const index = rows.findIndex((row) => row.findAll((node) => labelsOf(node.props).includes(label)).length > 0);
+  const rows = list.children.filter((child): child is TestInstance => typeof child !== 'string');
+  const index = rows.findIndex((row) => nodesIn(row, (node) => labelsOf(node.props).includes(label)).length > 0);
   const modifiers = (rows[index]?.props.modifiers as { name: string; value: unknown }[] | undefined) ?? [];
   if (modifiers.some((each) => each.name === 'deleteDisabled' && each.value !== false)) {
     throw new Error(`"${label}" has no Delete: its row is deleteDisabled.`);
@@ -337,7 +339,7 @@ function swipeDelete(label: string): void {
 }
 
 /** Runs what a tap on the target runs. A menu's button only opens the menu, which the harness shows always. */
-function tap(target: Target): void {
+async function tap(target: Target): Promise<void> {
   if (target.kind === 'header') {
     const { config, item } = target;
     if (item.menuId !== undefined) config.props.onPressHeaderBarButtonMenuItem({ nativeEvent: { menuId: item.menuId } });
@@ -347,7 +349,7 @@ function tap(target: Target): void {
   const { props } = target.node;
   if (typeof props.onPress === 'function') props.onPress();
   else if (typeof props.onSelected === 'function') props.onSelected();
-  else if (props.accessibilityRole === 'button') fireEvent.press(target.node);
+  else if (props.accessibilityRole === 'button') await fireEvent.press(target.node);
   else throw new Error(`${String(target.node.type)} "${labelsOf(props)[0]}" takes no tap.`);
 }
 
@@ -415,7 +417,7 @@ export async function mountApp(options: MountOptions = {}) {
   }
 
   const at = typeof options.at === 'function' ? options.at(hosts) : options.at;
-  const rendered = renderRouter('src/app', { initialUrl: at ?? '/' });
+  const rendered = await renderRouter('src/app', { initialUrl: at ?? '/' });
 
   /** Runs the timers and promises that are due, as the app idles between taps. */
   const settle = () => act(async () => { await jest.runOnlyPendingTimersAsync(); });
@@ -424,7 +426,7 @@ export async function mountApp(options: MountOptions = {}) {
     if (targets(label).length === 0) throw new Error(`Nothing with the label "${label}" on ${rendered.getPathname()}.`);
   });
   const chatList = () => {
-    const [list] = topScreen().findAll((node) => String(node.type) === 'ChatList');
+    const [list] = nodesIn(topScreen(), (node) => String(node.type) === 'ChatList');
     if (!list) throw new Error(`No Chat List on ${rendered.getPathname()}.`);
     return list;
   };
@@ -433,14 +435,14 @@ export async function mountApp(options: MountOptions = {}) {
     await waitForLabel(label);
     // A Button and the Text of its own label are one thing: the Button.
     const matched = targets(label);
-    const labelOfButton = (target: (typeof matched)[number]) => target.kind === 'node' && String(target.node.type) === 'Text' && matched.some((other) => other.kind === 'node' && other.node !== target.node && (String(other.node.type) === 'Button' || other.node.props.accessibilityRole === 'button') && other.node.findAll((node) => node === target.node).length > 0);
+    const labelOfButton = (target: (typeof matched)[number]) => target.kind === 'node' && String(target.node.type) === 'Text' && matched.some((other) => other.kind === 'node' && other.node !== target.node && (String(other.node.type) === 'Button' || other.node.props.accessibilityRole === 'button') && nodesIn(other.node, (node) => node === target.node).length > 0);
     const found = matched.filter((target) => !labelOfButton(target));
     if (found.length > 1) throw new Error(`${found.length} things with the label "${label}" on ${rendered.getPathname()}.`);
     return found[0]!;
   };
 
-  const searchBarAct = async (send: (bar: ReactTestInstance) => void) => {
-    const [bar] = topScreen().findAll((node) => String(node.type) === 'RNSSearchBar');
+  const searchBarAct = async (send: (bar: TestInstance) => void) => {
+    const [bar] = nodesIn(topScreen(), (node) => String(node.type) === 'RNSSearchBar');
     if (!bar) throw new Error(`No Go to field in the bar of ${rendered.getPathname()}.`);
     await act(async () => send(bar));
     await settle();
@@ -456,11 +458,11 @@ export async function mountApp(options: MountOptions = {}) {
    * is in the middle of the list's window, below the bar, the others say they are far below it. A row asks only while
    * the hold probes.
    */
-  const modifiersOf = (node: ReactTestInstance) => (node.props.modifiers as { name: string; value?: unknown }[] | undefined) ?? [];
-  const frameOf = (node: ReactTestInstance) => modifiersOf(node).find((modifier) => modifier.name === 'onGeometryChange');
+  const modifiersOf = (node: TestInstance) => (node.props.modifiers as { name: string; value?: unknown }[] | undefined) ?? [];
+  const frameOf = (node: TestInstance) => modifiersOf(node).find((modifier) => modifier.name === 'onGeometryChange');
   const answerRows = async (onScreen: RegExp) => {
     await act(async () => {
-      for (const node of topScreen().findAll((each) => typeof each.type === 'string' && frameOf(each) !== undefined)) {
+      for (const node of nodesIn(topScreen(), (each) => typeof each.type === 'string' && frameOf(each) !== undefined)) {
         const id = modifiersOf(node).find((modifier) => modifier.name === 'id')?.value as string | undefined;
         const frame = id === undefined ? LIST_FRAME : { x: 0, y: onScreen.test(id) ? ROW_ON_SCREEN_Y : 5000, width: 300, height: 20 };
         (frameOf(node)!.value as (frame: unknown) => void)(frame);
@@ -474,7 +476,7 @@ export async function mountApp(options: MountOptions = {}) {
     /** The top screen's scroll view tells its frame, from the top of the screen, as it does when its list appears: the hold's probe needs it. */
     listAppears: async () => {
       await act(async () => {
-        for (const node of topScreen().findAll((each) => typeof each.type === 'string' && frameOf(each) !== undefined && !modifiersOf(each).some((modifier) => modifier.name === 'id'))) {
+        for (const node of nodesIn(topScreen(), (each) => typeof each.type === 'string' && frameOf(each) !== undefined && !modifiersOf(each).some((modifier) => modifier.name === 'id'))) {
           (frameOf(node)!.value as (frame: unknown) => void)(LIST_FRAME);
         }
       });
@@ -519,7 +521,7 @@ export async function mountApp(options: MountOptions = {}) {
         await settle();
         return;
       }
-      const found = outer.node.findAll((node) => typeof node.type === 'string' && String(node.type) !== 'Section' && node.props.hidden !== true && labelsOf(node.props).includes(label));
+      const found = nodesIn(outer.node, (node) => typeof node.type === 'string' && String(node.type) !== 'Section' && node.props.hidden !== true && labelsOf(node.props).includes(label));
       if (found.length !== 1) throw new Error(`${found.length} things with the label "${label}" in "${within}" on ${rendered.getPathname()}.`);
       await act(async () => tap({ kind: 'node', node: found[0]! }));
       await settle();
@@ -528,8 +530,8 @@ export async function mountApp(options: MountOptions = {}) {
     pressInRowMenu: async (row: string, label: string) => {
       const target = await only(row);
       if (target.kind !== 'node') throw new Error(`"${row}" is a header item, which has no context menu.`);
-      let menu: ReactTestInstance | null = target.node.parent;
-      const itemsOf = (node: ReactTestInstance) => node.findAll((each) => typeof each.type === 'string' && each.props.hidden !== true && labelsOf(each.props).includes(label));
+      let menu: TestInstance | null = target.node.parent;
+      const itemsOf = (node: TestInstance) => nodesIn(node, (each) => typeof each.type === 'string' && each.props.hidden !== true && labelsOf(each.props).includes(label));
       while (menu && itemsOf(menu).length === 0) menu = menu.parent;
       const found = menu ? itemsOf(menu) : [];
       if (found.length !== 1) throw new Error(`${found.length} things with the label "${label}" in the menu of "${row}" on ${rendered.getPathname()}.`);
@@ -554,7 +556,7 @@ export async function mountApp(options: MountOptions = {}) {
     symbolsIn: async (label: string) => {
       const target = await only(label);
       if (target.kind !== 'node') throw new Error(`"${label}" is a header item, which draws no symbols here.`);
-      return target.node.findAll((node) => typeof node.props.systemName === 'string' && typeof node.type === 'string')
+      return nodesIn(target.node, (node) => typeof node.props.systemName === 'string' && typeof node.type === 'string')
         .map((node) => node.props.systemName as string);
     },
     /** What VoiceOver reads after the label of the one thing with the label on the top screen, or null. */
@@ -568,20 +570,20 @@ export async function mountApp(options: MountOptions = {}) {
     textsIn: async (row: string) => {
       const target = await only(row);
       if (target.kind !== 'node') throw new Error(`"${row}" is a header item, which has no text.`);
-      return target.node.findAll((node) => String(node.type) === 'Text' && typeof node.props.children === 'string').map((node) => node.props.children as string);
+      return nodesIn(target.node, (node) => String(node.type) === 'Text' && typeof node.props.children === 'string').map((node) => node.props.children as string);
     },
     /** The titles of the sections of the context menu of the one row with the label, in order: a section with no title is left out. */
     menuTitles: async (row: string) => {
       const target = await only(row);
       if (target.kind !== 'node') throw new Error(`"${row}" is a header item, which has no context menu.`);
-      let menu: ReactTestInstance | null = target.node.parent;
+      let menu: TestInstance | null = target.node.parent;
       while (menu && String(menu.type) !== 'ContextMenu') menu = menu.parent;
       if (!menu) throw new Error(`"${row}" has no context menu on ${rendered.getPathname()}.`);
-      return menu.findAll((node) => String(node.type) === 'Section' && typeof node.props.title === 'string').map((node) => node.props.title as string);
+      return nodesIn(menu, (node) => String(node.type) === 'Section' && typeof node.props.title === 'string').map((node) => node.props.title as string);
     },
     /** The labels, in the order the top screen shows them, top to bottom; a label it does not show is left out. */
     order: (labels: string[]) => {
-      const nodes = topScreen().findAll((node) => typeof node.type === 'string');
+      const nodes = nodesIn(topScreen(), (node) => typeof node.type === 'string');
       const at = (label: string) => nodes.findIndex((node) => labelsOf(node.props).some((each) => namesLabel(each, label)));
       return labels.filter((label) => at(label) >= 0).sort((a, b) => at(a) - at(b));
     },
@@ -599,8 +601,7 @@ export async function mountApp(options: MountOptions = {}) {
     },
     /** Whether the Form of the top screen is in edit mode, so its lists show their drag handles. */
     editing: () =>
-      topScreen()
-        .findAll((node) => String(node.type) === 'Form')
+      nodesIn(topScreen(), (node) => String(node.type) === 'Form')
         .some((form) => ((form.props.modifiers as { name: string; value: unknown; rest: unknown[] }[] | undefined) ?? [])
           .some((each) => each.name === 'environment' && each.value === 'editMode' && each.rest[0] === 'active')),
     /** The rows that the Chat List on the top screen draws, in their order, with what each draws. */
@@ -613,14 +614,14 @@ export async function mountApp(options: MountOptions = {}) {
     },
     /** The id that the top screen's list was last told to scroll to, as its `scrollPosition` holds it, or null for none. */
     scrolledTo: (): string | null => {
-      const lists = topScreen().findAll((node) => String(node.type) === 'ScrollView');
+      const lists = nodesIn(topScreen(), (node) => String(node.type) === 'ScrollView');
       const position = lists.flatMap((node) => (node.props.modifiers as { name: string; value: { value: string | null } }[] | undefined) ?? [])
         .find((modifier) => modifier.name === 'scrollPosition');
       return position?.value.value ?? null;
     },
     /** A pull to refresh on the top screen's list, as the user's pull runs the scroll view's `refreshable` handler. */
     pull: async () => {
-      const handlers = topScreen().findAll((node) => String(node.type) === 'ScrollView')
+      const handlers = nodesIn(topScreen(), (node) => String(node.type) === 'ScrollView')
         .flatMap((node) => (node.props.modifiers as { name: string; value: () => Promise<void> }[] | undefined) ?? [])
         .filter((modifier) => modifier.name === 'refreshable');
       if (handlers.length !== 1) throw new Error(`${handlers.length} pull to refresh handlers on ${rendered.getPathname()}.`);
@@ -634,7 +635,7 @@ export async function mountApp(options: MountOptions = {}) {
       submit: () => searchBarAct((bar) => bar.props.onSearchButtonPress?.({ nativeEvent: {} })),
       cancel: () => searchBarAct((bar) => bar.props.onCancelButtonPress?.({ nativeEvent: {} })),
       /** The words in the field while it is empty, or null when the top screen has no Go to field. */
-      placeholder: () => (topScreen().findAll((node) => String(node.type) === 'RNSSearchBar')[0]?.props.placeholder as string | undefined) ?? null,
+      placeholder: () => (nodesIn(topScreen(), (node) => String(node.type) === 'RNSSearchBar')[0]?.props.placeholder as string | undefined) ?? null,
     },
     /** Goes back one screen, as the header's back button or the edge swipe does. */
     back: async () => {
@@ -667,6 +668,7 @@ export async function mountApp(options: MountOptions = {}) {
       await settle();
     },
   };
-  await settle();
+  // The app has started its own timers by now, such as the time that a launch gives the Host. `settle` would run them out.
+  await act(async () => { await jest.advanceTimersByTimeAsync(0); });
   return app;
 }

@@ -48,7 +48,7 @@ jest.doMock('react-native-webview', () => {
     return React.createElement('WebView', { testID: `web-view-${number}` });
   } };
 });
-const loaded = () => screen.UNSAFE_root.findAll((node) => String(node.type) === 'WebView').map((node) => node.props.testID as string);
+const loaded = () => screen.container.queryAll((node) => String(node.type) === 'WebView').map((node) => node.props.testID as string);
 
 it('gives each Topic its own page of the same Tab, keeps it across a reopen, and releases it when the Host lists no Topic', async () => {
   const app = await mountApp({ hosts: [{ displayName: 'Dev Host' }] });
@@ -57,22 +57,22 @@ it('gives each Topic its own page of the same Tab, keeps it across a reopen, and
   await app.waitFor('Topic e2e Live Topic B');
   await app.idle(1000);
 
-  const open = (topicId: string) => {
+  const open = async (topicId: string) => {
     let id = 0;
-    act(() => {
+    await act(() => {
       id = mockPages!.open({ tab: null, hostId, owner: placeOwner(topicId, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 }).id;
     });
     return id;
   };
-  const inA = open(TOPIC_A.id);
-  const inB = open(TOPIC_B.id);
+  const inA = await open(TOPIC_A.id);
+  const inB = await open(TOPIC_B.id);
   await app.idle(100);
   expect(inB).not.toBe(inA);
   const [pageOfA, pageOfB] = loaded();
   expect(loaded()).toHaveLength(2);
 
   // Topic A opened again, after Topic B: its page, not a new one.
-  expect(open(TOPIC_A.id)).toBe(inA);
+  expect(await open(TOPIC_A.id)).toBe(inA);
   await app.idle(100);
   expect(loaded()).toEqual([pageOfA, pageOfB]);
 

@@ -37,17 +37,17 @@ it('shows the app background through a page until its first load ends, then draw
   await app.pushSnapshot(snapshotPush({ topics: [TOPIC], sessions: [SESSION] }));
   await app.waitFor('Topic e2e Live Topic A');
   await app.idle(1000);
-  act(() => {
+  await act(() => {
     mockPages!.open({ tab: null, hostId, owner: placeOwner(TOPIC.id, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 });
   });
   await app.idle(100);
 
-  const webView = () => screen.UNSAFE_root.find((node) => String(node.type) === 'WebView');
+  const webView = () => screen.container.queryAll((node) => String(node.type) === 'WebView')[0]!;
   const background = () => StyleSheet.flatten(webView().props.style).backgroundColor;
   // WebKit paints white between a page's commit and its first layout; a
   // transparent web view shows the app's background there instead.
   expect(background()).toBe('transparent');
 
-  act(() => webView().props.onLoadEnd({ nativeEvent: { url: URL } }));
+  await act(() => webView().props.onLoadEnd({ nativeEvent: { url: URL } }));
   expect(background()).toEqual(CHROME.background);
 });

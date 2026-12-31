@@ -10,12 +10,12 @@ export function deviceArchive(launch: Launch) {
   const files: LogFiles = {
     names: () => directory().list().filter((entry) => entry instanceof File).map((entry) => entry.name),
     read: (name) => new File(directory(), name).textSync(),
-    write: (name, text) => new File(directory(), name).write(text),
+    write: (name, text) => new File(directory(), name).writeSync(text),
     append(name, text) {
       const handle = new File(directory(), name).open();
       try {
         handle.offset = handle.size;
-        handle.writeBytes(new TextEncoder().encode(text));
+        handle.writeBytesSync(new TextEncoder().encode(text));
       } finally { handle.close(); }
     },
     remove: (name) => new File(directory(), name).delete(),

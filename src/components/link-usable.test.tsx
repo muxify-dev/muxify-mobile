@@ -33,22 +33,22 @@ describe('the content while the link is down (R10)', () => {
     ['2 s into a drop, with a key waiting, the Wait shows at once', 2, true, true],
     ['the Grace Time has passed: Down says a Wait', GRACE_MS / 1000 + 1, false, true],
     ['25 s into a drop', 25, false, true],
-  ] as const)('%s, and a press on the content arrives', (_name, seconds, actionWaits, wait) => {
+  ] as const)('%s, and a press on the content arrives', async (_name, seconds, actionWaits, wait) => {
     const clock = createTestClock(seconds * 1000);
     const link = lostFor(seconds);
     const onRow = jest.fn();
     const notice = linkNotice(link, clock.now(), actionWaits, { host: 'mac', onTryNow: jest.fn() });
-    render(
+    await render(
       <NoticeLayer notices={[]} clock={clock}>
         <Pressable onPress={onRow} accessibilityLabel="Row" />
       </NoticeLayer>,
     );
-    act(() => clock.advance(500));
+    await act(() => clock.advance(500));
     expect(notice !== null).toBe(wait);
     expect(screen.queryByTestId('notice-wait')).toBeNull();
     expect(screen.queryByTestId('notice-blocker')).toBeNull();
     expect(screen.queryByTestId('notice-dimmed')).toBeNull();
-    fireEvent.press(screen.getByLabelText('Row'));
+    await fireEvent.press(screen.getByLabelText('Row'));
     expect(onRow).toHaveBeenCalledTimes(1);
   });
 
@@ -57,7 +57,7 @@ describe('the content while the link is down (R10)', () => {
     expect(linkNotice(lostFor(30, UNREACHABLE), clock.now(), false, { host: 'mac', onTryNow: jest.fn() })).toMatchObject({ kind: 'busy' });
   });
 
-  it('lets the user read a row and go Home without accepting a changed Host key', () => {
+  it('lets the user read a row and go Home without accepting a changed Host key', async () => {
     const cover = coverOf({
       missing: null, lookup: null,
       attach: { typing: { kind: 'waiting', for: 'host-key' }, step: 'attaching', paintedOnce: true },
@@ -66,25 +66,25 @@ describe('the content while the link is down (R10)', () => {
     const onRow = jest.fn();
     const onAction = jest.fn();
     const clock = createTestClock(0);
-    render(
+    await render(
       <NoticeLayer notices={[]} clock={clock}>
         <HostKeyQuestion host="mac" cover={cover} fingerprint="SHA256:a" onAction={onAction} />
         <Pressable onPress={onRow} accessibilityLabel="Row" />
       </NoticeLayer>,
     );
-    act(() => clock.advance(500));
-    fireEvent.press(screen.getByLabelText('Row'));
+    await act(() => clock.advance(500));
+    await fireEvent.press(screen.getByLabelText('Row'));
     expect(onRow).toHaveBeenCalledTimes(1);
     expect(onAction).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText('Review'));
+    await fireEvent.press(screen.getByText('Review'));
     expect(screen.getByText('SHA256:a')).toBeTruthy();
     expect(onAction).not.toHaveBeenCalled();
     expect(screen.getByText('Accept new key')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('go-home'));
+    await fireEvent.press(screen.getByTestId('go-home'));
     expect(onAction.mock.calls).toEqual([['go-home']]);
   });
 
-  it.each(['authentication', 'session-ended'] as const)('keeps the content usable after %s', (kind) => {
+  it.each(['authentication', 'session-ended'] as const)('keeps the content usable after %s', async (kind) => {
     const refused: DisconnectReason = { kind, detail: 'refused' };
     const link = onEnd(UP, refused, 0, 0.5);
     expect(link.kind).toBe('refused');
@@ -95,7 +95,7 @@ describe('the content while the link is down (R10)', () => {
     });
     const clock = createTestClock(0);
     const onRow = jest.fn();
-    render(
+    await render(
       <NoticeLayer notices={[]} clock={clock}>
         <HostKeyQuestion host="mac" cover={cover} onAction={jest.fn()} />
         <Pressable onPress={onRow} accessibilityLabel="Row" />
@@ -103,7 +103,7 @@ describe('the content while the link is down (R10)', () => {
     );
     expect(screen.queryByTestId('host-key-question')).toBeNull();
     expect(screen.queryByTestId('notice-dimmed')).toBeNull();
-    fireEvent.press(screen.getByLabelText('Row'));
+    await fireEvent.press(screen.getByLabelText('Row'));
     expect(onRow).toHaveBeenCalledTimes(1);
   });
 });

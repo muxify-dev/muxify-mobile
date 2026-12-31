@@ -92,12 +92,18 @@ export function useGoTo({ hostId, host, recent, hostListing, attachedSession, fi
     ask(typed.current);
   }, [ask, setQuery, setHighlighted]);
 
+  // The focus can come some renders after the sheet's first one, and the sheet
+  // then calls the first render's `open`, which did not know yet what the Host serves.
+  const readNow = useRef(readFor);
+  useEffect(() => {
+    readNow.current = readFor;
+  });
   // Each open of Go to is a new search: it opens with no rows, and asks now.
   const open = (wanted: GoToMode) => {
     if (openMode.current !== null) return;
     openMode.current = wanted;
     setMode(wanted);
-    const reading = readFor(wanted);
+    const reading = readNow.current(wanted);
     askedWith.current = reading.ask;
     reading.ask('');
   };

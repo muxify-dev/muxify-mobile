@@ -128,7 +128,7 @@ function WholeEntryText({ whole }: { whole: WholeEntry }) {
         initialNumToRender={4}
         maxToRenderPerBatch={4}
         windowSize={5}
-        ListFooterComponent={cut === null ? null : (
+        ListFooterComponent={cut === null ? undefined : (
           <Text style={[styles.cut, { color: palette.secondary }]}>
             {`Too long to show on the phone · ${formatBytes(cut)} in all. Open the Terminal View for the rest.`}
           </Text>

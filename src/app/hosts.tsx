@@ -107,8 +107,13 @@ export default function HostsScreen() {
             </Text>
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>
-          <List.ForEach onMove={move} onDelete={(at) => at.forEach((index) => confirmDelete(hosts[index]))}>
-            {hosts.map((host) => {
+          <List.ForEach
+            data={hosts}
+            keyExtractor={(host) => host.id}
+            recycling={false}
+            onMove={move}
+            onDelete={(at) => at.forEach((index) => confirmDelete(hosts[index]))}>
+            {({ item: host }) => {
               const state = hostStateWord(host);
               const copied = feedback(host.id);
               const address = hostAddressLine(host);
@@ -143,7 +148,7 @@ export default function HostsScreen() {
               );
               // No menu in Edit: a long press there is the drag of the row.
               return (
-                <HStack key={host.id}>
+                <HStack>
                   {editing ? row : (
                     <ContextMenu>
                       <ContextMenu.Items>
@@ -172,7 +177,7 @@ export default function HostsScreen() {
                   )}
                 </HStack>
               );
-            })}
+            }}
           </List.ForEach>
         </Section>
       </SettingsPage>

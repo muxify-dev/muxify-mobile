@@ -5,6 +5,8 @@ nodeLinker: hoisted
 # without this the iOS build fails on a missing framework.
 allowBuilds:
   expo-libghostty: true
+  # Jest's file watcher. `jest --watch` works without it.
+  "@parcel/watcher": false
 
 patchedDependencies:
   '@expo/ui': patches/@expo__ui.patch

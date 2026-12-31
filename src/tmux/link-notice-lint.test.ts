@@ -1,4 +1,3 @@
-/** @jest-environment node */
 import { join } from 'path';
 
 import { ESLint } from 'eslint';

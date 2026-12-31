@@ -1,4 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useNavigationState } from 'expo-router/react-navigation';
 import { useCallback, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -79,7 +80,7 @@ export default function GoToScreen() {
 
   // Paste Path goes to the active Pane of the Terminal Screen under the sheet, so a Web View under it has none.
   // The Terminal Screen takes the path from its route and puts it in the Pane.
-  const overTerminal = navigation.getState()?.routes.at(-2)?.name === 'terminal';
+  const overTerminal = useNavigationState((state) => state.routes.at(-2)?.name === 'terminal');
   const copyPath = useCopyPath();
   const paths = useMemo(() => ({
     result: copyPath.result, copy: copyPath.copy,

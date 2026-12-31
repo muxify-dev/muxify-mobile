@@ -2,7 +2,7 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { requireNativeView } from 'expo';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent, type ViewProps } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent, type ViewInstance, type ViewProps } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { deviceLog } from '@/diagnostics/device-log';
@@ -96,7 +96,7 @@ export function EdgeGrip({
   const { width: screenWidth, height: screen } = useWindowDimensions();
   /** Where the screen's area is, which the button is placed in. */
   const [area, setArea] = useState<{ top: number; bottom: number } | null>(null);
-  const areaView = useRef<View>(null);
+  const areaView = useRef<ViewInstance>(null);
   const touch = useRef<GripTouch | null>(null);
   const timer = useRef<Timer | null>(null);
   const sideways = useRef(createVelocityTracker());

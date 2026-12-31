@@ -1,7 +1,7 @@
-import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { Linking, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import type { EntryThread } from '@/chat/conversation';
@@ -38,14 +38,9 @@ export default function ChatThreadScreen() {
   const { appearance } = useSettings();
   const router = useRouter();
   const { raise, notices: raisedNotices } = useRaisedNotices('thread-link');
-  const navigation = useNavigation();
   const { width } = useWindowDimensions();
   const barHeight = useHeaderHeight();
-  const [focused, setFocused] = useState(navigation.isFocused());
-  useFocusEffect(useCallback(() => {
-    setFocused(true);
-    return () => setFocused(false);
-  }, []));
+  const focused = useIsFocused();
 
   const hostId = params?.hostId;
   const { feed, readEntries: read, addOlder } = useConversation(hostId, params?.target ?? null, { active: focused, watch: false });

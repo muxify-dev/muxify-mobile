@@ -1,5 +1,5 @@
 diff --git a/apple/RNCWebView.mm b/apple/RNCWebView.mm
-index c0816b6320820a8586f3735b7971790cac8704fa..c7f7da371a8eaa3876320341bb88a0291b6eab9e 100644
+index 2be7877..7bc7b60 100644
 --- a/apple/RNCWebView.mm
 +++ b/apple/RNCWebView.mm
 @@ -309,6 +309,8 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
@@ -12,11 +12,11 @@ index c0816b6320820a8586f3735b7971790cac8704fa..c7f7da371a8eaa3876320341bb88a029
      REMAP_WEBVIEW_STRING_PROP(applicationNameForUserAgent)
      REMAP_WEBVIEW_PROP(cacheEnabled)
 diff --git a/apple/RNCWebViewImpl.h b/apple/RNCWebViewImpl.h
-index 1f6bbfd697a4e0b0aef2db344386b786839a1969..328652a0b42ca8880c8928917a262896195324e7 100644
+index 1f637c1..e30357d 100644
 --- a/apple/RNCWebViewImpl.h
 +++ b/apple/RNCWebViewImpl.h
-@@ -91,6 +91,10 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
- @property (nonatomic, assign) BOOL hideKeyboardAccessoryView;
+@@ -92,6 +92,10 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
+ @property (nonatomic, assign) BOOL removeIosKeyboardObserver;
  @property (nonatomic, assign) BOOL allowsBackForwardNavigationGestures;
  @property (nonatomic, assign) BOOL incognito;
 +/// With `proxyPort` above 0 (iOS 17 and later), the page loads through the SOCKS5 proxy at 127.0.0.1:`proxyPort`, in the
@@ -27,7 +27,7 @@ index 1f6bbfd697a4e0b0aef2db344386b786839a1969..328652a0b42ca8880c8928917a262896
  @property (nonatomic, copy) NSString * _Nullable userAgent;
  @property (nonatomic, copy) NSString * _Nullable applicationNameForUserAgent;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 7f5c24d6e2cfb26eddbc513bf17a81c24a7273e2..85cfb84b218f47ad85f3a28782ebc4354cd222d6 100644
+index 3890426..55ac752 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -9,6 +9,8 @@
@@ -102,11 +102,11 @@ index 7f5c24d6e2cfb26eddbc513bf17a81c24a7273e2..85cfb84b218f47ad85f3a28782ebc435
    } else if (_cacheEnabled) {
      wkWebViewConfig.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
 diff --git a/apple/RNCWebViewManager.mm b/apple/RNCWebViewManager.mm
-index f8f375f23b12039b64b7900034c8978e0235a8e7..42c4c5a0c71ff6ba7f05e5fb26bf9f01d7b8bbd9 100644
+index a510ffd..fbe4fbf 100644
 --- a/apple/RNCWebViewManager.mm
 +++ b/apple/RNCWebViewManager.mm
-@@ -73,6 +73,8 @@ - (RNCView *)view
- RCT_EXPORT_VIEW_PROPERTY(hideKeyboardAccessoryView, BOOL)
+@@ -74,6 +74,8 @@ - (RNCView *)view
+ RCT_EXPORT_VIEW_PROPERTY(removeIosKeyboardObserver, BOOL)
  RCT_EXPORT_VIEW_PROPERTY(allowsBackForwardNavigationGestures, BOOL)
  RCT_EXPORT_VIEW_PROPERTY(incognito, BOOL)
 +RCT_EXPORT_VIEW_PROPERTY(proxyHostId, NSString)
@@ -115,10 +115,10 @@ index f8f375f23b12039b64b7900034c8978e0235a8e7..42c4c5a0c71ff6ba7f05e5fb26bf9f01
  RCT_EXPORT_VIEW_PROPERTY(applicationNameForUserAgent, NSString)
  RCT_EXPORT_VIEW_PROPERTY(cacheEnabled, BOOL)
 diff --git a/lib/RNCWebViewNativeComponent.d.ts b/lib/RNCWebViewNativeComponent.d.ts
-index 8dd6cef93c86f32c0358b5762a20d2f5f65a8cee..c0ab406a89a3da211209d9b2ee73c34b91739dde 100644
+index 6b789f9..db5cd61 100644
 --- a/lib/RNCWebViewNativeComponent.d.ts
 +++ b/lib/RNCWebViewNativeComponent.d.ts
-@@ -183,6 +183,8 @@ export interface NativeProps extends ViewProps {
+@@ -184,6 +184,8 @@ export interface NativeProps extends ViewProps {
      allowFileAccessFromFileURLs?: boolean;
      allowUniversalAccessFromFileURLs?: boolean;
      applicationNameForUserAgent?: string;
@@ -128,7 +128,7 @@ index 8dd6cef93c86f32c0358b5762a20d2f5f65a8cee..c0ab406a89a3da211209d9b2ee73c34b
          username: string;
          password: string;
 diff --git a/lib/WebViewTypes.d.ts b/lib/WebViewTypes.d.ts
-index 998cc88f03f3fbcd0a47f227c01f738dbf4c58bf..3f480bfc2f538a4cbf886ffe30b12f86868b9185 100644
+index f666e81..a83d122 100644
 --- a/lib/WebViewTypes.d.ts
 +++ b/lib/WebViewTypes.d.ts
 @@ -267,6 +267,14 @@ export interface WindowsWebViewProps extends WebViewSharedProps {
@@ -147,10 +147,10 @@ index 998cc88f03f3fbcd0a47f227c01f738dbf4c58bf..3f480bfc2f538a4cbf886ffe30b12f86
       * Does not store any data within the lifetime of the WebView.
       */
 diff --git a/src/RNCWebViewNativeComponent.ts b/src/RNCWebViewNativeComponent.ts
-index 7f4e6c4f73506efa9517314a3ff89f91b097763e..374474bf50773323f2576467ad7217ec349405fe 100644
+index ca3af15..18138b2 100644
 --- a/src/RNCWebViewNativeComponent.ts
 +++ b/src/RNCWebViewNativeComponent.ts
-@@ -257,6 +257,8 @@ export interface NativeProps extends ViewProps {
+@@ -236,6 +236,8 @@ export interface NativeProps extends ViewProps {
    }>;
    cacheEnabled?: WithDefault<boolean, true>;
    incognito?: boolean;
@@ -160,31 +160,31 @@ index 7f4e6c4f73506efa9517314a3ff89f91b097763e..374474bf50773323f2576467ad7217ec
    injectedJavaScriptBeforeContentLoaded?: string;
    injectedJavaScriptForMainFrameOnly?: WithDefault<boolean, true>;
 diff --git a/src/WebView.ios.tsx b/src/WebView.ios.tsx
-index deb179bc7cb21d4bda73a9a3adc1485ace9cd190..0a8ac9851e1689f24bee8e02af06fac086e46935 100644
+index 970acb0..4c2b124 100644
 --- a/src/WebView.ios.tsx
 +++ b/src/WebView.ios.tsx
-@@ -85,6 +85,7 @@ const WebViewComponent = forwardRef<{}, IOSWebViewProps>(
+@@ -75,6 +75,7 @@ const WebViewComponent = forwardRef<unknown, IOSWebViewProps>(
        mediaPlaybackRequiresUserAction,
        dataDetectorTypes,
        incognito,
 +      proxy,
        decelerationRate: decelerationRateProp,
        onShouldStartLoadWithRequest: onShouldStartLoadWithRequestProp,
-       ...otherProps
-@@ -271,6 +272,8 @@ const WebViewComponent = forwardRef<{}, IOSWebViewProps>(
-           allowsPictureInPictureMediaPlayback
-         }
+       removeIosKeyboardObserver,
+@@ -234,6 +235,8 @@ const WebViewComponent = forwardRef<unknown, IOSWebViewProps>(
+         allowsInlineMediaPlayback={allowsInlineMediaPlayback}
+         allowsPictureInPictureMediaPlayback={allowsPictureInPictureMediaPlayback}
          incognito={incognito}
 +        proxyHostId={proxy?.id}
 +        proxyPort={proxy?.port}
          mediaPlaybackRequiresUserAction={mediaPlaybackRequiresUserAction}
+         removeIosKeyboardObserver={removeIosKeyboardObserver}
          newSource={newSource}
-         style={webViewStyles}
 diff --git a/src/WebViewTypes.ts b/src/WebViewTypes.ts
-index eca81415ab48676da18fc2be13b84e60fe5cb3f5..dc01118bc47ae83870cfab8c73758f4420e3f3a3 100644
+index 4e7247f..5080b64 100644
 --- a/src/WebViewTypes.ts
 +++ b/src/WebViewTypes.ts
-@@ -393,6 +393,14 @@ export interface WindowsWebViewProps extends WebViewSharedProps {
+@@ -382,6 +382,14 @@ export interface WindowsWebViewProps extends WebViewSharedProps {
  }
  
  export interface IOSWebViewProps extends WebViewSharedProps {

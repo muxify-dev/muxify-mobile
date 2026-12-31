@@ -21,7 +21,7 @@ export function restoreProblems() {
         return;
       }
       if (!saved.exists) saved.create();
-      saved.write(text);
+      saved.writeSync(text);
     },
   }, line => deviceLog().record('diagnostics', line));
   return AppState.addEventListener('change', () => appLinkFaults().refresh());

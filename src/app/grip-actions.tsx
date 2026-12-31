@@ -70,13 +70,15 @@ export default function GripActionsScreen() {
             <Text>{DESTINATIONS_ACTION.title}</Text>
           </LabeledContent>
           <List.ForEach
+            data={slots}
+            keyExtractor={(action, index) => action ?? `empty-${index}`}
+            recycling={false}
             onMove={(sources, destination) => save(moved(slots, sources, destination))}
             onDelete={(indices) => save(emptied(slots, indices))}>
-            {slots.map((action, index) => {
+            {({ item: action, index }) => {
               const choices = GRIP_ACTION_IDS.filter((item) => item === action || !slots.includes(item));
               return (
                 <Picker
-                  key={action ?? `empty-${index}`}
                   label={POSITIONS[index]}
                   selection={action ?? 'empty'}
                   onSelectionChange={(value) => {
@@ -92,7 +94,7 @@ export default function GripActionsScreen() {
                   ))}
                 </Picker>
               );
-            })}
+            }}
           </List.ForEach>
         </Section>
         <Section
@@ -107,13 +109,15 @@ export default function GripActionsScreen() {
           }
           modifiers={row}>
           <List.ForEach
+            data={tiles}
+            keyExtractor={(action, index) => action ?? `empty-tile-${index}`}
+            recycling={false}
             onMove={(sources, destination) => saveTiles(moved(tiles, sources, destination))}
             onDelete={(indices) => saveTiles(emptied(tiles, indices))}>
-            {tiles.map((action, index) => {
+            {({ item: action, index }) => {
               const choices = QUICK_TILE_CHOICES.filter((item) => item === action || !tiles.includes(item));
               return (
                 <Picker
-                  key={action ?? `empty-tile-${index}`}
                   label={TILE_POSITIONS[index]}
                   selection={action ?? 'empty'}
                   onSelectionChange={(value) => {
@@ -129,7 +133,7 @@ export default function GripActionsScreen() {
                   ))}
                 </Picker>
               );
-            })}
+            }}
           </List.ForEach>
         </Section>
         <Section modifiers={row}>

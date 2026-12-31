@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ColorValue, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -63,7 +63,7 @@ export function useEdgeSwitcher(state: EdgeDrawerState, open: () => void) {
   const heldAt = useRef<Point | null>(null);
   /** Where the held finger is now, for the scroll loop to read each frame. */
   const finger = useRef<Point | null>(null);
-  const list = useRef<ScrollView>(null);
+  const list = useRef<ScrollViewInstance>(null);
   /** The scroll loop's next frame and the time of its last one, while a held finger is near the list's top or bottom. */
   const scrolling = useRef<{ frame: number; last: number } | null>(null);
   /** Where the finger lit Destinations, on screen, for the panel to end at: see drawerBottom. */
@@ -303,7 +303,7 @@ export function EdgeDrawer({
 }) {
   const { palette: chrome } = useSettings();
   const insets = useSafeAreaInsets();
-  const overlay = useRef<View>(null);
+  const overlay = useRef<ViewInstance>(null);
   const layout = useMemo(() => drawerLayout(rows), [rows]);
   const { software: keyboard } = useKeyboard();
   const screenHeight = useWindowDimensions().height;

@@ -24,7 +24,7 @@ const jsonFile = (name: string): JsonFile => ({
   async write(contents: string) {
     const file = new File(Paths.document, name);
     if (!file.exists) file.create();
-    file.write(contents);
+    file.writeSync(contents);
   },
 });
 

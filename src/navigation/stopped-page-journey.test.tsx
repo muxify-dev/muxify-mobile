@@ -39,17 +39,17 @@ async function open() {
 it('shows progress above the same document, then offers one reload if iOS stops it', async () => {
   const app = await open();
   const first = web();
-  act(() => first.props.onLoad({ nativeEvent: { url: page } }));
-  act(() => first.props.onLoadStart({ nativeEvent: { url: settings } }));
-  act(() => first.props.onLoadProgress({ nativeEvent: { progress: 0.4 } }));
+  await act(() => first.props.onLoad({ nativeEvent: { url: page } }));
+  await act(() => first.props.onLoadStart({ nativeEvent: { url: settings } }));
+  await act(() => first.props.onLoadProgress({ nativeEvent: { progress: 0.4 } }));
   expect(screen.getByTestId('page-progress').props.accessibilityValue.now).toBe(40);
-  act(() => first.props.onContentProcessDidTerminate());
+  await act(() => first.props.onContentProcessDidTerminate());
   expect(screen.queryByTestId('page-progress')).toBeNull();
-  fireEvent.press(screen.getByText('The page stopped · Reload'));
-  fireEvent.press(screen.getByText('Reloading…'));
+  await fireEvent.press(screen.getByText('The page stopped · Reload'));
+  await fireEvent.press(screen.getByText('Reloading…'));
   expect(reload).toHaveBeenCalledTimes(1);
-  act(() => first.props.onLoadStart({ nativeEvent: { url: page } }));
-  fail();
+  await act(() => first.props.onLoadStart({ nativeEvent: { url: page } }));
+  await fail();
   await app.idle(1000);
   expect(screen.getByText('Could not open the page')).toBeTruthy();
   expect(web()).toBe(first);

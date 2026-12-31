@@ -19,7 +19,7 @@ import { keepListingsSaved } from '@/topics/saved-listings';
 restoreProblems();
 if (__DEV__) watchSandboxFaults();
 
-export const unstable_settings = { initialRouteName: 'index' };
+export const unstable_settings = { anchor: 'index' };
 
 // A screen push or pop drives react-native-screens' transition values on the
 // native side. When a render moves their listeners, a native update can come

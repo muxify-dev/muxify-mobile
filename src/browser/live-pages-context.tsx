@@ -198,6 +198,9 @@ export function LivePageHost({ id }: { id: number }) {
   return <PortalHost name={livePageHost(id)} style={styles.fill} />;
 }
 
+/** What the state of a page asks of its WebView. */
+type BoundWebView = Pick<WebView, 'reload' | 'injectJavaScript'>;
+
 interface PageViewState extends LivePageView {
   set(change: { title?: string; where?: Where }): void;
   stopped(): void;
@@ -207,7 +210,7 @@ interface PageViewState extends LivePageView {
   /** Where the page is, without telling anyone: a scroll that has not come to rest. */
   move(where: Where): void;
   /** The ref of the page's WebView, which `reload` and the scroll back use. */
-  bind(webView: WebView | null): void;
+  bind(webView: BoundWebView | null): void;
   scrollTo(y: number): void;
 }
 
@@ -223,7 +226,7 @@ function pageViewState(start: Where): PageViewState {
   let loading = false;
   let where = start;
   const listeners = new Set<() => void>();
-  let webView: WebView | null = null;
+  let webView: BoundWebView | null = null;
   function notify() {
     for (const listener of [...listeners]) listener();
   }
@@ -354,7 +357,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
 
   return (
     <Portal hostName={livePageHost(page.id)} style={StyleSheet.absoluteFill}>
-      <WebView
+      <WebView<object>
         ref={(webView) => view.bind(webView)}
         source={{ uri: start.page }}
         proxy={proxy ?? { id: page.hostId, port: 0 }}
@@ -371,7 +374,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
             view.set({ where: { page: navigation.url, scrollY: 0 } });
           }
         }}
-        onLoadEnd={({ nativeEvent }) => {
+        onLoadEnd={({ nativeEvent }: { nativeEvent: { url: string } }) => {
           setFirstLoadEnded(true);
           // Back where the page was, once, and only on that page: a link
           // followed since makes the old offset meaningless.
@@ -381,7 +384,7 @@ function ProxiedPage({ page, view, proxy }: { page: LivePage; view: PageViewStat
           say(`scrolling ${start.page} back to ${Math.round(start.scrollY)}`);
           view.scrollTo(start.scrollY);
         }}
-        onScroll={({ nativeEvent }) => {
+        onScroll={({ nativeEvent }: { nativeEvent: { contentOffset: { y: number } } }) => {
           view.move({ ...view.where(), scrollY: nativeEvent.contentOffset.y });
           systemClock.cancel(settle.current);
           settle.current = systemClock.after(SCROLL_SETTLE_MS, () => view.set({}));

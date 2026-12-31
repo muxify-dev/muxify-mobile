@@ -17,6 +17,7 @@ let held: Native;
 let renderers: ReactTestRenderer[];
 
 jest.mock('expo', () => ({
+  requireNativeModule: jest.fn(() => ({})),
   requireOptionalNativeModule: jest.fn(() => mockNative),
 }));
 

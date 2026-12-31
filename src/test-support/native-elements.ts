@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- jest.mock factories call these before any import of the test runs. */
 
+interface NativeProps { children?: unknown; data?: readonly unknown[]; keyExtractor?: (item: unknown, index: number) => string }
+
 /**
  * A native element: a host element with the name, whose sub-elements
  * (`ContextMenu.Items`) are named the same way. Views in its props, as a
@@ -12,7 +14,13 @@ export function mockNativeElement(name: string): unknown {
   const made = elements.get(name);
   if (made !== undefined) return made;
   const React = require('react') as typeof import('react');
-  const element = (props: { children?: unknown }) => {
+  // `List.ForEach` takes `data` and a function that draws a row. Each row is a direct child of the list, in the order of `data`.
+  const rowsOf = ({ data, keyExtractor, children }: NativeProps) =>
+    typeof children === 'function' && data && keyExtractor
+      ? data.map((item, index) => React.cloneElement(children({ item, index }) as React.ReactElement, { key: keyExtractor(item, index) }))
+      : undefined;
+  const element = (given: NativeProps) => {
+    const props = { ...given, children: rowsOf(given) ?? given.children };
     const slots = Object.entries(props).filter(([key, value]) => key !== 'children' && React.isValidElement(value));
     if (slots.length === 0) return React.createElement(name, props);
     return React.createElement(name, props, ...slots.map(([key, value]) => React.cloneElement(value as React.ReactElement, { key: `slot:${key}` })), props.children as React.ReactNode);

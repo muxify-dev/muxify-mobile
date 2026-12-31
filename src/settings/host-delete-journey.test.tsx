@@ -9,8 +9,8 @@ import { mountApp } from '@/test-support/whole-app';
  */
 
 /** Answers the next Alert with the button that has the words, and gives back its title. */
-function answerAlert(words: 'Cancel' | 'Delete'): () => string | undefined {
-  let title: string | undefined;
+function answerAlert(words: 'Cancel' | 'Delete'): () => string | null | undefined {
+  let title: string | null | undefined;
   jest.spyOn(Alert, 'alert').mockImplementationOnce((given, _message, buttons?: AlertButton[]) => {
     title = given;
     buttons?.find((button) => button.text === words)?.onPress?.();

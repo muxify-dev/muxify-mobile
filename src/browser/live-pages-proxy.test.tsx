@@ -45,7 +45,7 @@ jest.doMock('react-native-webview', () => {
     },
   };
 });
-const webViews = () => screen.UNSAFE_root.findAll((node) => String(node.type) === 'WebView');
+const webViews = () => screen.container.queryAll((node) => String(node.type) === 'WebView');
 const shown = () => webViews().map((node) => ({
   id: node.props.testID as string,
   uri: node.props.uri as string,
@@ -62,14 +62,14 @@ it("keeps the Host's data store and page while the proxy starts and changes port
   await app.waitFor('Topic e2e Proxy Topic');
   await app.idle(1000);
 
-  act(() => {
+  await act(() => {
     mockPages!.open({ tab: null, hostId, owner: placeOwner(TOPIC.id, 'main'), url: URL, window: '@1' }, { page: URL, scrollY: 0 });
   });
   await app.idle(100);
   const [initial] = shown();
   expect(webViews()[0]!.props.dataStore).toBe(hostId);
   expect(initial).toMatchObject({ uri: URL, port: 0 });
-  act(() => {
+  await act(() => {
     for (const watcher of [...mockProxy.watchers]) watcher(50000);
   });
   await app.idle(100);
@@ -78,17 +78,17 @@ it("keeps the Host's data store and page while the proxy starts and changes port
 
   // A link followed: the same page.
   const followed = `${URL}pulls`;
-  act(() => webViews()[0]!.props.onNavigationStateChange({ title: 'Pulls', loading: false, url: followed }));
+  await act(() => webViews()[0]!.props.onNavigationStateChange({ title: 'Pulls', loading: false, url: followed }));
   await app.idle(100);
   expect(shown()).toEqual([before]);
 
-  act(() => {
+  await act(() => {
     for (const watcher of [...mockProxy.watchers]) watcher(null);
   });
   await app.idle(100);
   expect(shown()).toEqual([before]);
 
-  act(() => {
+  await act(() => {
     for (const watcher of [...mockProxy.watchers]) watcher(50007);
   });
   await app.idle(100);

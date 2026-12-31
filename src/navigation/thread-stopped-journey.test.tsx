@@ -3,8 +3,6 @@ import { mountApp } from '@/test-support/whole-app';
 import { router } from 'expo-router';
 import { act, fireEvent, screen, waitFor } from 'expo-router/testing-library';
 
-import { ReactSheet } from '@/components/react-sheet';
-
 import { threadRoute } from './chat-thread-route';
 
 type Subscription = { payload: { thread?: { id: string } }; push: (item: unknown) => void };
@@ -22,10 +20,10 @@ it("gives the reason of a sub-agent's chat that stopped in a sheet, and Back lea
 
   await act(async () => fireEvent.press(screen.getByTestId('header-doing')));
   expect(screen.getByText('exit status 1: boom')).toBeTruthy();
-  const sheets = () => screen.UNSAFE_getAllByType(ReactSheet);
+  const sheets = () => screen.container.queryAll((node) => String(node.type) === 'BottomSheet');
   const reason = sheets().findIndex((each) => each.props.isPresented);
   await act(async () => fireEvent.press(screen.getByText('Back')));
   expect(app.pathname()).toBe('/chat-thread');
-  await act(async () => sheets()[reason]!.props.onDismissed());
+  await act(async () => sheets()[reason]!.props.onDismiss());
   await waitFor(() => expect(app.pathname()).toBe('/'));
 });

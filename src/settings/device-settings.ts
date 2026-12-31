@@ -14,7 +14,7 @@ const settingsFile: SettingsFile = {
   async write(contents: string) {
     const file = new File(Paths.document, SETTINGS_FILE);
     if (!file.exists) file.create();
-    file.write(contents);
+    file.writeSync(contents);
   },
 };
 
