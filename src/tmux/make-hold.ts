@@ -103,10 +103,9 @@ export function stepMakes(makes: Makes, event: MakeEvent): { makes: Makes; effec
       if (!hold) return same;
       const previous = beside.filter((each) => each.id < hold.id).at(-1);
       if (previous) return { makes: { ...makes, front: previous.id }, effects: [] };
-      return {
-        makes: { holds, front: null, stay: hold.from },
-        effects: hold.kind === 'routed' ? [{ kind: 'stay', paneId: hold.from }] : [],
-      };
+      // tmux can be at a new Pane by now: the one of this tap, or of an earlier tap that the user went back from.
+      const moved = hold.kind === 'routed' || event.active !== hold.from;
+      return { makes: { holds, front: null, stay: hold.from }, effects: moved ? [{ kind: 'stay', paneId: hold.from }] : [] };
     }
 
     case 'pressed':

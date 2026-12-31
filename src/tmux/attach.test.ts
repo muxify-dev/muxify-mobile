@@ -1067,6 +1067,79 @@ describe('the keyboard the user wants', () => {
       expect(fates).toEqual([[{ kind: 'made', paneId: '%2' }, true]]);
     });
 
+    /** Each Host lists the Panes that the splits made, and its active Pane follows the splits and `select-pane`. */
+    function listsSplits({ kit, sessions }: Awaited<ReturnType<typeof making>>): void {
+      let seen = 0;
+      let active = '%0';
+      const ids = () => {
+        if (sessions.ran.length > seen) active = `%${sessions.ran.length + 1}`;
+        seen = sessions.ran.length;
+        return ['%0', ...sessions.ran.map((_, index) => `%${index + 2}`)];
+      };
+      const rows = () => {
+        const panes = ids();
+        const height = Math.floor(41 / panes.length) - 1;
+        const cells = panes.map((id, index) => `49x${height},0,${index * (height + 1)},${id.slice(1)}`).join(',');
+        const layout = panes.length === 1 ? 'b25d,49x41,0,0,0' : `b25d,49x41,0,0[${cells}]`;
+        return panes.map((id, index) => `${index}\t${id}\tzsh\t${id === active ? 1 : 0}\t/home/user\t${layout}`);
+      };
+      for (const host of kit.hosts) {
+        host.answering('list-panes', (command) => command.includes("'-s'") ? ids() : rows());
+        host.answering('select-pane', (command) => {
+          ids();
+          active = /'(%\d+)'$/.exec(command)?.[1] ?? active;
+          return [];
+        });
+      }
+    }
+
+    it('stays on the old Pane across a break, when tmux made the new one and its answer was lost', async () => {
+      const made = await making();
+      const { kit, server, sessions } = made;
+      listsSplits(made);
+      kit.hosts[0].mute();
+      const split = kit.attach.split('right');
+      await settle();
+      type(kit, '%0', 'new');
+      expect(kit.attach.swipeMake('back')).toBe(true);
+      const actives = new Set<string | undefined>();
+      kit.attach.subscribe(({ topology }) => actives.add(topology.activePane?.id));
+      kit.hosts[0].drop();
+      await split;
+
+      kit.hosts[1].accept();
+      await settle();
+      type(kit, '%0', 'old');
+      await settle();
+
+      expect(sessions.ran).toHaveLength(1);
+      expect(kit.attach.state().topology.panes.map((pane) => pane.id)).toEqual(['%0', '%2']);
+      expect([...actives]).toEqual(['%0']);
+      expect(kit.hosts[1].commands).toContain("'select-pane' '-Z' '-t' '%0'");
+      expect([server.typed('%0'), server.typed('%2')]).toEqual(['old', 'new']);
+    });
+
+    it('splits the Pane in front at a second tap after going back, and gives each new Pane its own keys', async () => {
+      const made = await making();
+      const { kit, server, sessions } = made;
+      listsSplits(made);
+      kit.hosts[0].hold('if-shell');
+      const first = kit.attach.split('right');
+      await settle();
+      type(kit, '%0', 'one');
+      kit.attach.swipeMake('back');
+      const second = kit.attach.split('down');
+      await settle();
+      type(kit, '%0', 'two');
+      kit.hosts[0].release();
+      await Promise.all([first, second]);
+      await settle();
+
+      expect(sessions.ran).toEqual(['split-window -h -Z -t %0', 'split-window -v -Z -t %0']);
+      expect([server.typed('%0'), server.typed('%2'), server.typed('%3')]).toEqual(['', 'one', 'two']);
+      expect(kit.attach.state().topology.activePane?.id).toBe('%3');
+    });
+
     it('shows the typed keys for the new Pane while tmux has not answered, and tells the verb how it ended once', async () => {
       const { kit } = await making();
       kit.hosts[0].hold('if-shell');

@@ -172,6 +172,11 @@ describe('going back while the new Pane loads', () => {
     expect(stepMakes(makes, ahead('%0')).makes.front).toBeNull();
   });
 
+  it('goes back to the Pane it split, when tmux moved to the Pane of an earlier tap meanwhile', () => {
+    const { effects, stay } = run(tapped(1), back, tapped(2), settled(1, made('%2'), true), { ...back, active: '%2' });
+    expect([sent(effects), stay]).toEqual([['stay %0'], '%0']);
+  });
+
   it('says nothing about the active Pane when a loading Pane in front waits behind the made one', () => {
     expect(run(tapped(1), tapped(2), settled(1, made('%2'), true))).toMatchObject({ effects: [], front: 2, stay: null });
   });
