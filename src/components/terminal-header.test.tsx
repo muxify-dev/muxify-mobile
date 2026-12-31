@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { mockStack, toolbarButton, toolbarSide } from '@/test-support/toolbar';
@@ -22,16 +22,14 @@ async function mount(title: HeaderTitle, hostName?: string) {
 
 afterEach(async () => { await act(async () => renderer?.unmount()); });
 
-it("says with a spinner what tmux verb runs, in place of the Pane's program", async () => {
+it("says what tmux verb runs, in place of the Pane's program", async () => {
   await mount({ kind: 'session', session: 'work', program: 'vim', notice: { kind: 'busy', key: 'split', text: 'Splitting the Pane…', since: 0 } });
   expect(lines()).toEqual(['work', 'Splitting the Pane…']);
-  expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(1);
 });
 
 it("shows the Pane's program when no verb runs", async () => {
   await mount({ kind: 'session', session: 'work', program: 'vim' });
   expect(lines()).toEqual(['work', 'vim']);
-  expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(0);
 });
 
 it('starts the second line with the name of the Host', async () => {
@@ -84,7 +82,6 @@ describe('the view icon', () => {
 it('says why scrolling stopped without showing a running command', async () => {
   await mount({ kind: 'session', session: 'work', program: 'vim', notice: { kind: 'note', text: 'Older output needs the link' } });
   expect(lines()).toEqual(['work', 'Older output needs the link']);
-  expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(0);
 });
 
 it('keeps the chooser and Cancel as separate taps on the waiting title', async () => {
@@ -113,6 +110,19 @@ it('uses the second title line for a closed Window', async () => {
     notice: { kind: 'pick-failed', key: 'pick', text: 'logs is closed', at: 2 } });
   expect(lines()).toEqual(['api', 'logs is closed']);
   expect(renderer.root.findByProps({ testID: 'header-pick' }).props.style).toContainEqual({ backgroundColor: '#ffc9c5' });
+});
+
+it('names a sub-agent\'s chat with no button when its chat says something', async () => {
+  const retry = jest.fn();
+  const title: HeaderTitle = { kind: 'thread', name: 'Explore', topic: 'api', session: 'work',
+    notice: { kind: 'problem', key: 'chat-read', text: 'Read failed · Try again', at: 0,
+      more: { title: 'Read failed', actions: [{ id: 'try-again', label: 'Try again', onPress: retry }] } } };
+  await act(async () => { renderer = create(<HeaderTitleButton title={title} colors={colors} testID="thread-title" />); });
+  const name = renderer.root.findByProps({ testID: 'thread-title', accessibilityRole: 'header' });
+  expect(name.props.disabled).toBe(true);
+  expect(name.props.accessibilityLabel).toBeUndefined();
+  renderer.root.findByProps({ testID: 'header-doing' }).props.onPress();
+  expect(retry).toHaveBeenCalledTimes(1);
 });
 
 it('keeps Try now separate from the Session chooser', async () => {

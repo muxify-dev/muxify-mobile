@@ -18,13 +18,15 @@ import { sayComposerKeys } from '@/composer/say-keys';
 import { CHAT_COLOURS } from '@/constants/app-theme';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import { createScrollWatch } from '@/diagnostics/scroll-watch';
+import type { InlineNotice } from '@/domain/inline-notice';
+import type { ScreenNotice } from '@/domain/screen-notice';
+import { useChatStatus } from '@/hooks/use-chat-status';
 import { subscribeKeyboard } from '@/hooks/use-keyboard';
 import type { PaneSwipe } from '@/hooks/use-pane-swipe';
 import type { Raise } from '@/hooks/use-raised-notices';
 import { swipeOf } from '@/lib/pan-axis';
 import { systemClock } from '@/lib/clock';
 
-import { ChatReadLine } from './chat-read-line';
 import { ApprovalCard } from './approval-card';
 import { ChatList, type ChatListHandle } from './chat-list';
 import { StatusRow } from './status-row';
@@ -81,7 +83,10 @@ export interface ChatViewProps {
 
 /** What the screen that holds a Chat View says of it, and the read of the page before its first Entry. */
 export interface ChatNotices {
-  leave: { label: string; onPress: () => void };
+  /** The second line of the screen's title, when no other message wants it: a slow or failed read, or a chat that stopped. */
+  status: InlineNotice | undefined;
+  /** The full reason of a chat that stopped, once the user asks for it, for the screen's `TerminalResultSheet`. */
+  stopped: { result: ChatStopped | null; close: () => void };
   /** The rows of the conversation, before the Tool groups. */
   rows: ChatRow[];
   /** The Host's list of the Pane's sub-agents that the rows read: null while the Host sent none. */
@@ -89,11 +94,17 @@ export interface ChatNotices {
   /** The Host's list of the Pane's shells and Monitors that run: null while the Host sent none. */
   tasks: readonly BackgroundTask[] | null;
   older: OlderEntries;
-  /** The conversation has no row yet, and says that it loads. */
+  /** The conversation has no row yet and waits for its first ones, so the view does not say that nothing was said. */
   loading: boolean;
 }
 
-export function useChatNotices({ conversation: held, subagents: paneSubagents, tasks: paneTasks, pending = NO_PENDING, start = null, read, onOlder, onLeave }: {
+type ChatStopped = Extract<ScreenNotice, { kind: 'event' }>;
+
+export function useChatNotices({ chatKey, shown, conversation: held, subagents: paneSubagents, tasks: paneTasks, pending = NO_PENDING, start = null, read, onOlder, onLeave }: {
+  /** The chat that the screen holds, or null for none. */
+  chatKey: string | null;
+  /** The user sees the chat, so its reads can say that they are slow. */
+  shown: boolean;
   conversation: ConversationState | null;
   /**
    * The Host's list of the Pane's sub-agents. A sub-agent's chat passes its Pane's, since the Host sends the list only
@@ -118,8 +129,17 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, t
   const rows = useMemo(() => chatRows({ entries, markers, agent, subagents, turns }, pending), [entries, markers, agent, subagents, turns, pending]);
   const older = useOlderEntries(conversation, read, onOlder);
   const loading = start === null && rows.length === 0 && (held === null || conversation.count > 0);
-  return { leave: onLeave, rows, subagents, tasks, older, loading };
-
+  const failure = conversation.adapterFailure;
+  const [reviewed, setReviewed] = useState<string | null>(null);
+  // The chat runs again, or another one shows: the next failure must not open the sheet by itself.
+  if (reviewed !== null && (failure === null || !shown || reviewed !== chatKey)) setReviewed(null);
+  const status = useChatStatus({ chatKey, shown, read: older, loading, adapter: failure, review: () => setReviewed(chatKey) });
+  const result: ChatStopped | null = failure === null || reviewed === null ? null : {
+    kind: 'event', key: 'chat-adapter', title: 'The chat stopped', at: 0,
+    reason: failure.restarts ? `${failure.reason}\n\nRestarting…` : failure.reason,
+    close: { by: 'action', actions: [{ id: 'leave-chat', ...onLeave }] },
+  };
+  return { status, stopped: { result, close: () => setReviewed(null) }, rows, subagents, tasks, older, loading };
 }
 
 /**
@@ -134,7 +154,7 @@ export function useChatNotices({ conversation: held, subagents: paneSubagents, t
  * the Pane Swipe, with the Surface's thresholds. The native list draws the
  * rows and keeps the row the user reads still (ADR 0073).
  *
- * The line above the rows reports a slow or failed read.
+ * The title of the screen reports a slow or failed read (`ChatNotices.status`), so the rows start right below the bar.
  *
  * While the Agent starts (`start`), it says "Starting …" where the rows go;
  * past 15 s it says that the Agent may wait in its terminal, and offers it.
@@ -374,22 +394,17 @@ export function ChatView({
           open={opened}
           place={savedPlaces.get(scrollKey) ?? null}
           swipes={shown && swipe !== null && swipe.swipes}
-          topInset={barHeight + 32}
+          topInset={barHeight}
           shown={shown}
           onEvent={onListEvent}
           style={styles.fill}>
           {/* The Bottom Slot: native places it after the last row. With no row it fills the view, with what
               the view says at the top and the Status row at the bottom. */}
-          <View collapsable={false} style={[styles.slot, column, listed.length === 0 ? [styles.slotFills, { paddingTop: barHeight + 40 }] : null]}>
+          <View collapsable={false} style={[styles.slot, column, listed.length === 0 ? [styles.slotFills, { paddingTop: barHeight + 8 }] : null]}>
             {listed.length === 0 ? <>{empty}<View style={styles.grow} /></> : null}
             {bottom}
           </View>
         </ChatList>
-        <View pointerEvents="box-none" style={{ position: 'absolute', top: barHeight, left: 0, right: 0, backgroundColor: CHAT_COLOURS.background }}>
-          <ChatReadLine read={loading ? { ...older, isPending: true } : older}
-            loading={loading ? 'Loading the conversation' : 'Loading earlier messages…'}
-            adapter={conversation.adapterFailure} leave={chat.leave} />
-        </View>
         {pill}
       </View>
       <WholeEntrySheet whole={whole} />

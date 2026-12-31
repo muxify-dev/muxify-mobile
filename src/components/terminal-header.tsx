@@ -1,10 +1,11 @@
 import { SymbolView } from 'expo-symbols';
 import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, PlatformColor, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { HeaderBand } from '@/components/header-band';
+import { TITLE_LINE_HEIGHT, TitlePill } from '@/components/title-pill';
 import { CHAT_COLOURS, type Appearance, type TerminalPalette } from '@/constants/app-theme';
 import type { InlineNotice } from '@/domain/inline-notice';
 import type { PaneView } from '@/chat/chat-view-choice';
@@ -142,24 +143,27 @@ export function HeaderTitleButton({ approval, title, hostName, colors, onTitle, 
   const { width: windowWidth } = useWindowDimensions();
   const opens = onTitle !== undefined;
   const notice = title?.notice;
+  const name = title && (
+    <Pressable onPress={onTitle} disabled={!opens} accessibilityRole={opens ? 'button' : 'header'}
+      accessibilityLabel={opens ? 'Open Terminal chooser' : undefined} testID={testID} style={styles.nameRow}>
+      <TitleName title={title} terminal={colors} chevron={opens} />
+    </Pressable>
+  );
   if (title && (approval || (notice && notice.kind !== 'pick' && notice.kind !== 'pick-failed'))) {
     const action = notice?.kind === 'problem' ? notice.more.actions[0] : undefined;
-    const color = PlatformColor(notice?.kind === 'problem' ? 'systemRed' : notice?.kind === 'busy' ? 'systemOrange' : 'systemBlue');
     return (
       <Stack.Title asChild>
         <View style={[styles.title, { maxWidth: windowWidth / 2 }]}>
-          <Pressable onPress={onTitle} accessibilityRole="button" accessibilityLabel="Open Terminal chooser"
-            testID={testID} style={styles.nameRow}>
-            <TitleName title={title} terminal={colors} chevron={opens} />
-          </Pressable>
-          {approval ?? (notice && <Pressable testID="header-doing" accessibilityRole={action ? 'button' : 'text'}
-            accessibilityLabel={notice.text} disabled={!action || action.disabled} onPress={action?.onPress}
-            style={styles.detail}>
-            {notice.kind === 'busy' && <ActivityIndicator size="small" color={color} style={styles.doing} />}
-            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={[styles.program, { color }]}>
-              {notice.text}
-            </Text>
-          </Pressable>)}
+          {name}
+          <View style={styles.line}>
+            {approval ?? (notice && (
+              <Pressable testID="header-doing" accessibilityRole={action ? 'button' : 'text'} accessibilityLabel={notice.text}
+                disabled={!action || action.disabled} onPress={action?.onPress} hitSlop={PILL_REACH} style={styles.detail}>
+                <TitlePill fits text={notice.text} action={action?.label}
+                  tone={notice.kind === 'problem' ? 'problem' : notice.kind === 'busy' ? 'busy' : 'info'} />
+              </Pressable>
+            ))}
+          </View>
         </View>
       </Stack.Title>
     );
@@ -169,23 +173,22 @@ export function HeaderTitleButton({ approval, title, hostName, colors, onTitle, 
     return (
       <Stack.Title asChild>
         <View style={[styles.title, { maxWidth: windowWidth / 2 }]}>
-          <Pressable onPress={onTitle} accessibilityRole="button" accessibilityLabel="Open Terminal chooser"
-            testID={testID} style={styles.nameRow}>
-            <TitleName title={title} terminal={colors} chevron={opens} />
-          </Pressable>
-          <Pressable testID="header-pick" accessibilityRole="button"
-            accessibilityLabel={waiting ? `${notice.text} waits · Cancel` : notice.text}
-            onPress={waiting ? notice.cancel : onTitle}
-            style={[styles.detail, styles.pick, waiting ? styles.waiting : styles.failed]}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, waiting ? styles.waitingText : styles.failedText]}>
-              {notice.text}
-            </Text>
-            {waiting ? (
-              <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.waitingText, styles.cancel]}>
-                {' waits · '}<Text style={styles.underline}>Cancel</Text>
+          {name}
+          <View style={styles.line}>
+            <Pressable testID="header-pick" accessibilityRole="button"
+              accessibilityLabel={waiting ? `${notice.text} waits · Cancel` : notice.text}
+              onPress={waiting ? notice.cancel : onTitle}
+              style={[styles.detail, styles.pick, waiting ? styles.waiting : styles.failed]}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, waiting ? styles.waitingText : styles.failedText]}>
+                {notice.text}
               </Text>
-            ) : null}
-          </Pressable>
+              {waiting ? (
+                <Text maxFontSizeMultiplier={1.2} style={[styles.program, styles.waitingText, styles.cancel]}>
+                  {' waits · '}<Text style={styles.underline}>Cancel</Text>
+                </Text>
+              ) : null}
+            </Pressable>
+          </View>
         </View>
       </Stack.Title>
     );
@@ -230,7 +233,7 @@ function TitleLines({ title, hostName, terminal, detailTestID, chevron }: { titl
       <View style={styles.nameRow}>
         <TitleName title={title} terminal={terminal} chevron={chevron} />
       </View>
-      <View style={styles.detail}>
+      <View style={[styles.detail, styles.line]}>
         {hostName === undefined ? null : (
           <>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.program, styles.hostName, { color: terminal.dim }]} testID="header-host">
@@ -315,6 +318,9 @@ function renderOptions(items: OptionsItem[]): ReactNode[] {
   ));
 }
 
+/** The pill is lower than a finger: a tap beside it or under it, still in the bar, counts. */
+const PILL_REACH = { top: 2, bottom: 8, left: 16, right: 16 };
+
 const styles = StyleSheet.create({
   title: {
     minHeight: 44,
@@ -335,6 +341,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     maxWidth: '100%',
   },
+  line: { height: TITLE_LINE_HEIGHT, maxWidth: '100%', justifyContent: 'center' },
   pick: { borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' },
   waiting: { backgroundColor: '#ffd9a0' },
   waitingText: { color: '#5c3200', fontWeight: '600' },
@@ -342,10 +349,6 @@ const styles = StyleSheet.create({
   failedText: { color: '#7a0a00', fontWeight: '600' },
   cancel: { flexShrink: 0 },
   underline: { textDecorationLine: 'underline' },
-  doing: {
-    transform: [{ scale: 0.7 }],
-    marginRight: 2,
-  },
   program: {
     fontSize: 12,
     lineHeight: 14,

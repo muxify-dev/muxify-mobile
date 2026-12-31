@@ -7,9 +7,9 @@ for name in stages {
     }
     let area = current.frame("header-doing")
     let ink = current.matching(area) { r, g, b in
-        if name == "try" { return r > 190 && g < 105 && b < 110 }
-        return r > 190 && g > 110 && g < 215 && b < 95
+        if name == "try" { return r > 245 && (195...207).contains(g) && (191...203).contains(b) }
+        return r > 245 && (211...223).contains(g) && (154...166).contains(b)
     }
-    guard ink.count > 10 else { fail("wrong status colour in " + name) }
+    guard ink.count > 300 else { fail("wrong status colour in " + name) }
 }
 print("PASS: fixed Surface and correct title colours for " + stages.joined(separator: ", "))

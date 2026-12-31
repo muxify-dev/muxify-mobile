@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:conversation
-# e2e proves: `src/components/whole-entry-sheet.tsx` `e2e/lib/host-cli-answer.sh` `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/ssh/entry-reader.ts` `src/hooks/use-pane-view.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `src/browser/link-actions.ts` `src/chat/entry-text.ts` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
+# e2e proves: `src/components/whole-entry-sheet.tsx` `e2e/lib/host-cli-answer.sh` `src/components/chat-view.tsx` `src/components/status-row.tsx` `src/components/chat-markdown.tsx` `src/chat/chat-rows.ts` `src/chat/conversation.ts` `src/chat/conversation-store.ts` `src/chat/older-entries.ts` `src/hooks/use-chat-status.ts` `src/hooks/use-read-retry.ts` `src/ssh/entry-reader.ts` `src/hooks/use-pane-view.ts` `src/chat/pending.ts` `src/hooks/use-conversation.ts` `src/hooks/use-pending-messages.ts` `src/ssh/conversation-feed.ts` `src/composer/composer.ts` `modules/chat-text/*` `src/components/chat-list.tsx` `src/diagnostics/scroll-watch.ts` `modules/chat-list/*` `src/browser/link-actions.ts` `src/chat/entry-text.ts` `e2e/lib/transcript.sh` `e2e/lib/long-transcript.py` `e2e/lib/watcher.py`
 #
 # The read-only Chat View in the Surface's place, against a sandboxed Muxify on
 # this Mac, the dev Host (see e2e/sandbox.sh). It needs a Host CLI with the
@@ -243,9 +243,7 @@ PY
 }
 # Flicks up, toward older rows, until the label $1 is on screen: at most $2 batches of four quick flicks. A flick goes
 # a few screens on its momentum, and the screen is read once a batch: one slow drag a screen, with a read after each,
-# made a scroll through 1,000 Entries take 4 minutes. The flicks start under the top of the list, where the
-# "Loading earlier messages…" Banner shows while a page is on its way: a flick that starts on the Banner does not
-# move the list.
+# made a scroll through 1,000 Entries take 4 minutes. The flicks start under the bar.
 fling_up_to() {
   local batch
   for batch in $(seq "${2:-40}"); do
@@ -507,17 +505,17 @@ long_steps() {
   host_cli_settled
   # Entry 404 is the oldest of the 200 that the Host sent: a Bash call, whose row with its result says
   # "Bash echo LONG-404, 13 B". The sandbox's Host Server holds still while the list reaches it, so the
-  # page before it is on its way, with its progress line, when the suite looks.
+  # page before it is on its way, and the title says so, when the suite looks.
   local server y0 h0 y1 moved first
   server=$(sandbox_server) || fail "no Host Server of the sandbox runs"
   kill -STOP $server
   fling_up_to "Bash echo LONG-404, 13 B" 20 || { kill -CONT $server; snap; texts | tr '\n' '|' | cut -c1-900; echo; fail "a scroll up did not reach the oldest row held"; }
   # The ask goes when the oldest row mounts, which can come a moment after the scroll that reached it.
-  if until_true 'exists "id=\"chat-reading\""' 10; then
+  if until_true 'exists "id=\"header-doing\" label=\"Loading earlier…\""' 10; then
     shot chat-older
-    echo "the progress line shows at the top while the page is on its way"
+    echo "the title says that it loads while the page is on its way"
   else
-    kill -CONT $server; fail "no progress line at the top while the page is on its way"
+    kill -CONT $server; fail "the title does not say that it loads while the page is on its way"
   fi
   snap
   read -r y0 h0 <<<"$(row_top "Bash echo LONG-404, 13 B")"
@@ -525,7 +523,7 @@ long_steps() {
   # than 60 s can hang xctrace as it stops.
   trace_start page 60
   kill -CONT $server
-  until_true '! exists "id=\"chat-reading\""' 15 || fail "the page before Entry 404 did not come"
+  until_true '! exists "id=\"header-doing\" label=\"Loading earlier…\""' 15 || fail "the page before Entry 404 did not come"
   # The page mounts above the row in view and the list keeps the row's place: measure when nothing moves.
   wait_until 10 "the list to stop moving after the page" settled || fail "the list did not stop moving after the page came"
   read -r y1 _ <<<"$(row_top "Bash echo LONG-404, 13 B")"

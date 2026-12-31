@@ -40,11 +40,16 @@ export function useTerminalResult(notices: ScreenNotice[], target: readonly [hos
   return { line, result: opened !== null && opened === id && result?.kind === 'event' ? result : null, close: () => setOpened(null) };
 }
 
-export function TerminalResultSheet({ result, close }: { result: Result | null; close: () => void }) {
+export function TerminalResultSheet({ result, close, onDismissed }: {
+  result: Result | null;
+  close: () => void;
+  /** The sheet is gone from the screen. */
+  onDismissed?: () => void;
+}) {
   const { sheetPalette: palette } = useSettings();
   const dismiss = result?.close.by === 'x' ? result.close.onClose : null;
   return (
-    <ReactSheet isPresented={result !== null} detents={['medium', 'large']} onClose={close}>
+    <ReactSheet isPresented={result !== null} detents={['medium', 'large']} onClose={close} onDismissed={onDismissed}>
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         <Text selectable style={{ color: palette.primary, fontSize: 17 }}>{result?.title}</Text>
         {result?.reason ? <Text style={{ color: palette.secondary, marginTop: 12 }}>{result.reason}</Text> : null}

@@ -63,7 +63,7 @@ const answers = () => fake.requests.flatMap((payload) => ('answer' in payload ? 
 function Screen({ approvals, conversation = state(approvals), linked = true }: { linked?: boolean; approvals: Approval[]; conversation?: ConversationState }) {
   const answers = useApprovalAnswers('host', fake, linked);
   const props = React.useMemo(() => ({ answers, onToTerminal: toTerminal, onSheet }), [answers]);
-  const chat = useChatNotices({ conversation, read: null, onOlder: () => {}, onLeave: LEAVE });
+  const chat = useChatNotices({ chatKey: 'k', shown: true, conversation, read: null, onOlder: () => {}, onLeave: LEAVE });
   return (
     <ChatView
       scrollKey="k" conversation={conversation} statusSince={SINCE} appearance="dark"
