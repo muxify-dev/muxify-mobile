@@ -141,6 +141,8 @@ export interface Head {
    * Null when it takes input, and from a Host that does not say.
    */
   sendOff: string | null;
+  /** With `status` working: the Agent's own reviewer decides on a request now, so the user has nothing to answer. */
+  autoReview: boolean;
 }
 
 /** A request that an Agent's Chat Adapter takes. `say`: typed text goes to the Agent as a Say, not as a paste. */
@@ -373,6 +375,7 @@ function parseHead(value: unknown): Head {
       restarts: head.adapter_restarts === undefined ? false : bool(head.adapter_restarts, 'head.adapter_restarts'),
     },
     sendOff: head.send_off == null ? null : string(head.send_off, 'head.send_off'),
+    autoReview: head.auto_review === undefined ? false : bool(head.auto_review, 'head.auto_review'),
   };
 }
 

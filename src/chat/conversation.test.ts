@@ -251,6 +251,7 @@ describe('an Agent with its own Chat Adapter', () => {
         agent: 'membr', id: 'm-1', starting: false, count: 4, status: 'working', now: null, approvals: [], verbs: ['say'],
         adapterFailure: { reason: 'The Adapter exited with status 1: boom', restarts: true },
         sendOff: null,
+        autoReview: false,
       },
     });
   });
@@ -268,6 +269,12 @@ describe('an Agent with its own Chat Adapter', () => {
     expect(parseConversationItem({ head: { ...head, send_off: 'Claude Code shows its agent list' } }))
       .toMatchObject({ head: { sendOff: 'Claude Code shows its agent list', adapterFailure: null } });
     expect(parseConversationItem({ head })).toMatchObject({ head: { sendOff: null } });
+  });
+
+  it('reads that the reviewer of the Agent decides, and a head that does not say it as one where it does not', () => {
+    const head = { agent: 'codex', id: 'c1', count: 0, status: 'working', approvals: [] };
+    expect(parseConversationItem({ head: { ...head, auto_review: true } })).toMatchObject({ head: { status: 'working', autoReview: true } });
+    expect(parseConversationItem({ head })).toMatchObject({ head: { autoReview: false } });
   });
 
   it('reads a head that says the Agent has not reported yet, with no id, and a head that does not say it as one that has', () => {

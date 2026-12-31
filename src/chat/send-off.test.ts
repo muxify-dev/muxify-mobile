@@ -53,6 +53,10 @@ describe('sendOffFor', () => {
 });
 
 describe('sendOffOf', () => {
+  it('keeps Send on during an Auto-review: the Agent works and no dialog is open', () => {
+    expect(sendOffOf(state({ agent: 'codex', status: 'working', autoReview: true }), true, () => {})).toBeNull();
+  });
+
   const toTerminal = () => {};
 
   it('turns Send off with the reason while the Chat Adapter cannot run, before any Approval', () => {

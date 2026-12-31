@@ -345,7 +345,7 @@ export function ChatView({
   const loading = chat.loading;
 
   const statusRow = statusSince === null || start !== null ? null : (
-    <StatusRow agent={conversation.agent} status={conversation.status} since={statusSince} clockOffset={clockOffset} active={active} onActive={() => setListing(true)} />
+    <StatusRow agent={conversation.agent} status={conversation.status} autoReview={conversation.autoReview} since={statusSince} clockOffset={clockOffset} active={active} onActive={() => setListing(true)} />
   );
   // What the bottom of the list holds after the rows: the open Approvals and the Status row. With no row, what the
   // view says in their place comes before them.

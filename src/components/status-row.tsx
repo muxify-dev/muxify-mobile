@@ -18,9 +18,10 @@ const STATUS_SYMBOL: Record<AgentStatus, SFSymbol> = {
  * The last row: the Status with its mark, the time since it changed (it ticks while it shows) and the
  * sub-agents, shells and Monitors that run. With any, it is a button that opens their list; with none, it is plain text.
  */
-export function StatusRow({ agent, status, since, clockOffset, active, onActive }: {
+export function StatusRow({ agent, status, autoReview, since, clockOffset, active, onActive }: {
   agent: string | null;
   status: AgentStatus | null;
+  autoReview: boolean;
   since: number;
   clockOffset: number;
   active: ActiveCounts;
@@ -34,7 +35,7 @@ export function StatusRow({ agent, status, since, clockOffset, active, onActive 
     });
     return () => systemClock.cancel(timer);
   }, []);
-  const line = statusLine({ agent, status, since, now: now + clockOffset, active });
+  const line = statusLine({ agent, status, autoReview, since, now: now + clockOffset, active });
   const anyActive = active.subagents + active.shells + active.monitors > 0;
   const content = (
     <>
