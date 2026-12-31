@@ -254,12 +254,12 @@ class IosTestflightTest(unittest.TestCase):
         self.assertNotIn('Uploaded', result.stderr)
 
 
-    def profile(self, app_id, uuid, days=300, made=0, old_folder=False, **fields):
+    def profile(self, app_id, uuid, days=300, made=0, old_folder=False, team='ABCDE12345', **fields):
         """Installs a profile as Apple makes it: a property list in a signed message."""
         now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None, microsecond=0)
         plist = {'UUID': uuid, 'CreationDate': now + datetime.timedelta(minutes=made),
                  'ExpirationDate': now + datetime.timedelta(days=days),
-                 'Entitlements': {'application-identifier': f'ABCDE12345.{app_id}'}, **fields}
+                 'Entitlements': {'application-identifier': f'{team}.{app_id}'}, **fields}
         key, cert, source = self.root/'key.pem', self.root/'cert.pem', self.root/'profile.plist'
         if not cert.exists():
             subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=t', '-keyout',
@@ -304,6 +304,19 @@ class IosTestflightTest(unittest.TestCase):
         self.assertEqual(self.run_asc(UPLOAD='0').returncode, 0)
         self.assertEqual(self.options()['provisioningProfiles']['com.example.my-app'], 'U-GOOD')
         self.assertEqual(len(self.calls()), 2)
+
+    def test_asc_takes_the_team_of_the_profiles_for_the_packages(self):
+        self.profile('com.example.my-app', 'U-APP')
+        self.profile('com.example.my-app.keyboard', 'U-KEYBOARD')
+        self.assertEqual(self.run_asc(UPLOAD='0').returncode, 0)
+        self.assertIn('DEVELOPMENT_TEAM=ABCDE12345', self.calls()[0])
+        shutil.rmtree(self.repo/'build')
+        self.profile('com.example.other', 'U-OTHER', team='ZZZZZ12345')
+        self.assertEqual(self.run_asc(UPLOAD='0').returncode, 0)
+        self.assertNotIn('DEVELOPMENT_TEAM', self.calls()[2])
+        shutil.rmtree(self.repo/'build')
+        self.assertEqual(self.run_asc(UPLOAD='0', TEAM='ABCDE12345').returncode, 0)
+        self.assertEqual(self.calls()[4].count('DEVELOPMENT_TEAM=ABCDE12345'), 1)
 
     def test_asc_names_the_part_that_has_no_profile(self):
         result = self.run_asc()
@@ -382,7 +395,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = (self.copies/'ios-testflight').read_text().splitlines()
         original = (self.originals/'ios-testflight').read_text().splitlines()
-        self.assertRegex(copy[1], r'^# ios-testflight 3 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
+        self.assertRegex(copy[1], r'^# ios-testflight 4 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[2:], original[2:])
         self.assertTrue(os.access(self.copies/'ios-testflight', os.X_OK))
