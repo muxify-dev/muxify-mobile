@@ -40,6 +40,7 @@ import {
   type VerbAnswer,
   type VerbFate,
   type VerbServer,
+  type SplitHow,
 } from './verb-lane';
 import { QUEUED, sayRule, type SayEntry, type SayEvent } from './say-lane';
 import { FIRST_SEND, writeRule, type WriteEffect, type WriteEntry } from './write-lane';
@@ -55,8 +56,7 @@ export interface KeyLink {
 /** The Connection as the verb Lane needs it. Each call rejects only when the Connection ends. */
 export interface VerbLink {
   verbServer(): Promise<VerbServer>;
-  /** `zoomed`: a split puts its new Pane on the whole Window. */
-  runVerb(sent: SentVerb, token: OutboxToken, zoomed: boolean): Promise<VerbAnswer>;
+  runVerb(sent: SentVerb, token: OutboxToken, how: SplitHow): Promise<VerbAnswer>;
   readOp(session: string, token: OutboxToken): Promise<VerbAnswer>;
 }
 
@@ -138,8 +138,8 @@ export interface LanesOptions {
   sayVerb: (line: string) => void;
   /** A verb sent again after a break that tmux refused. No tap waits for it. */
   onRefused: (error: string) => void;
-  /** Whether a split sent now puts its new Pane on the whole Window. Absent is no. */
-  zoomed?: () => boolean;
+  /** How a split that is sent now is made. */
+  split?: () => SplitHow;
 }
 
 /**
@@ -349,7 +349,7 @@ export function createLanes(options: LanesOptions): Lanes {
         if (mine === epoch && queue[0] === tap) applyVerb({ kind: 'deadline', op: effect.sent.op });
       });
     }
-    const asked = effect.kind === 'send' ? current.runVerb(effect.sent, token, options.zoomed?.() ?? false) : current.readOp(effect.sent.session, token);
+    const asked = effect.kind === 'send' ? current.runVerb(effect.sent, token, options.split?.() ?? { zoomed: false }) : current.readOp(effect.sent.session, token);
     // Expiry can release a waiting tap while its server check is still out.
     const answer = (value: VerbAnswer) => {
       if (mine === epoch && queue[0] === tap) applyVerb({ kind: 'answered', answer: value });

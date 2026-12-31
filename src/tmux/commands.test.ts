@@ -156,9 +156,10 @@ describe('moving around', () => {
     // A bare name is ambiguous: tmux's own default Session is called `0`, so
     // `-t 0` resolves to Pane 0 and every one of these hits the wrong thing.
     expect(zoomPaneCommand('0')).toEqual(['resize-pane', '-Z', '-t', '0:']);
-    expect(splitWindowCommand('0', 'right', false)).toEqual(['split-window', '-h', '-t', '0:']);
-    expect(splitWindowCommand('0', 'down', false)).toEqual(['split-window', '-v', '-t', '0:']);
-    expect(splitWindowCommand('0', 'down', true)).toEqual(['split-window', '-v', '-Z', '-t', '0:']);
+    expect(splitWindowCommand('0', 'right', { zoomed: false })).toEqual(['split-window', '-h', '-t', '0:']);
+    expect(splitWindowCommand('0', 'down', { zoomed: false })).toEqual(['split-window', '-v', '-t', '0:']);
+    expect(splitWindowCommand('0', 'down', { zoomed: false, pane: '%4' })).toEqual(['split-window', '-v', '-t', '%4']);
+    expect(splitWindowCommand('0', 'down', { zoomed: true })).toEqual(['split-window', '-v', '-Z', '-t', '0:']);
     expect(newWindowCommand('0')).toEqual(['new-window', '-a', '-t', '0:']);
   });
 
@@ -355,7 +356,7 @@ describe('a split or New Window that runs one time', () => {
   const READ = '<op>#{pid}:#{@muxify-op-k7f2}:#{@muxify-op-pane-k7f2}:#{pane_id}';
 
   it('runs the verb and records its Op and Pane only while the Session is below the Op, then reads both', () => {
-    const line = verbCommands('$3', { kind: 'split', direction: 'right' }, 4 as Op, OPTIONS, true, false);
+    const line = verbCommands('$3', { kind: 'split', direction: 'right' }, 4 as Op, OPTIONS, true, { zoomed: false });
     expect(line).toEqual([
       [
         'if-shell',
@@ -372,12 +373,12 @@ describe('a split or New Window that runs one time', () => {
 
   it('zooms the new Pane in the same line, and never on a tmux below 3.2, which would refuse the split', () => {
     const split = { kind: 'split', direction: 'right' } as const;
-    expect(verbCommands('$3', split, 4 as Op, OPTIONS, true, true)[0].at(-1)).toContain("'split-window' '-h' '-Z' '-t' '$3:' ; ");
-    expect(verbCommands('$3', split, 4 as Op, OPTIONS, false, true)[0]).toEqual(['split-window', '-h', '-t', '$3:']);
+    expect(verbCommands('$3', split, 4 as Op, OPTIONS, true, { zoomed: true })[0].at(-1)).toContain("'split-window' '-h' '-Z' '-t' '$3:' ; ");
+    expect(verbCommands('$3', split, 4 as Op, OPTIONS, false, { zoomed: true })[0]).toEqual(['split-window', '-h', '-t', '$3:']);
   });
 
   it('runs the verb with no guard on a tmux below 3.2, and reads the active Pane after it', () => {
-    expect(verbCommands('0', { kind: 'new-window' }, 1 as Op, OPTIONS, false, true)).toEqual([
+    expect(verbCommands('0', { kind: 'new-window' }, 1 as Op, OPTIONS, false, { zoomed: true })).toEqual([
       ['new-window', '-a', '-t', '0:'],
       ['set-option', '-t', '0:', '@muxify-op-k7f2', '1'],
       ['display-message', '-p', '-t', '0:', READ],

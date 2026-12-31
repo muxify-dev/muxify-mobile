@@ -559,6 +559,28 @@ describe('the Attach, against a real tmux', () => {
     await attach.close();
   }, 30000);
 
+  it('stays on the old Pane, zoomed, when the user goes back before tmux made the new one', async () => {
+    tmux(['kill-pane', '-a', '-t', `${SESSION}:`]);
+    const { attach } = attachTo();
+    await reaches(attach, 'connected');
+    await wait(500);
+    const old = attach.state().topology.activePane?.id;
+    const actives = new Set<string | undefined>();
+    const stop = attach.subscribe(({ topology }) => actives.add(topology.activePane?.id));
+
+    const split = attach.split('right');
+    expect(attach.swipeMake('back')).toBe(true);
+    await split;
+    await wait(1500);
+    stop();
+
+    expect(attach.state().topology.panes).toHaveLength(2);
+    expect([...actives]).toEqual([old]);
+    expect(tmux(['display', '-p', '-t', `${SESSION}:`, '#{pane_id} #{window_zoomed_flag}']).trim()).toBe(`${old} 1`);
+
+    await attach.close();
+  }, 30000);
+
   it('leaves a Window unzoomed on the tmux side as it was put', async () => {
     tmux(['kill-pane', '-a', '-t', `${SESSION}:`]);
     tmux(['split-window', '-t', `${SESSION}:`]);

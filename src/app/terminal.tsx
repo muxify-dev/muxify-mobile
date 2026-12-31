@@ -47,6 +47,7 @@ import {
   type HeaderTitle,
   type OptionsItem,
 } from '@/components/terminal-header';
+import { MakingLayer } from '@/components/making-layer';
 import { PlaceholderPane } from '@/components/placeholder-pane';
 import { ThemedText } from '@/components/themed-text';
 import { TitleSheet } from '@/components/title-sheet';
@@ -466,6 +467,7 @@ export default function TerminalScreen() {
     activePaneId,
     // The Chat View fills the area as a zoomed Pane does, so it follows the finger in a split Window too.
     follows: (spansWindow || chatShown) && (topology?.panes.length ?? 0) > 1,
+    makeAhead: state?.makeAhead ?? false,
     width: windowArea.width,
     // The Surface refuses the pan itself. This is for the other Panes of a
     // split, which are not under the Selection Layer.
@@ -1138,6 +1140,12 @@ export default function TerminalScreen() {
     ? null : { pane: activeSlot.box, direction: oldest.direction };
   const makingBox = placeholderBox(containerSize, splitHalf, splitHalf ? making.length : 1);
   const screenSize = useWindowDimensions();
+  /** Whether a loading Pane covers the Pane that was split. Null for a tap that ended: it stays as it is until its row goes. */
+  const inFront = (row: Making): boolean | null => {
+    if (row.progress === 'failed' || row.tap === undefined) return true;
+    if (state?.frontMake != null) return row.tap <= state.frontMake;
+    return state?.staysOnPane ? false : null;
+  };
   // The open taps are the newest ones: a tap that tmux answered waits only for the Topology to list its Pane.
   const placeholderOf = (row: (typeof making)[number]) => (
     <PlaceholderPane
@@ -1588,6 +1596,8 @@ export default function TerminalScreen() {
       onScroll={handlePaneScroll}
       swipe={swipe}
       onSelect={(paneId) => attach?.selectPane(paneId)}
+      // Beside its loading Pane, the Pane that was split takes the keys again when you touch it.
+      onTouched={slot.pane.active && state?.frontMake != null ? () => attach?.selectPane(slot.pane.id) : undefined}
       selecting={selecting}
       onSelectionPress={beginSelection}
       onSelectionEnd={endSelection}
@@ -1799,17 +1809,22 @@ export default function TerminalScreen() {
           {/* A split or New Window that tmux has not answered shows its Placeholder in the frame of the tap (D1). */}
           {making.length > 0 && splitHalf ? (
             <View style={[styles.makingBox, makingBox]} pointerEvents="box-none" testID="placeholders">
-              {making.map(placeholderOf)}
+              {making.map((row) => (
+                <View key={row.target} style={styles.place} onTouchStart={() => { if (row.tap !== undefined) attach?.showMake(row.tap); }}>
+                  {placeholderOf(row)}
+                </View>
+              ))}
             </View>
           ) : null}
           {making.length > 0 && !splitHalf ? (
             <View style={styles.slidingPlaceholders} pointerEvents="box-none" testID="placeholders">
               {making.map((row) => (
-                // An Animated.View keeps the size it mounted with, so the slide is on a layer that the keyboard does not resize.
-                <Animated.View key={row.target} entering={slideOf(row)} pointerEvents="box-none"
-                  style={[styles.paneBox, { left: 0, top: 0, width: screenSize.width, height: screenSize.height }]}>
+                <MakingLayer key={row.target} entering={slideOf(row)} slideMs={PLACEHOLDER_SLIDE_MS}
+                  front={inFront(row)} width={screenSize.width} height={screenSize.height}
+                  onBack={() => row.progress === 'failed' ? row.close() : attach?.swipeMake('back')}
+                  onAhead={() => attach?.swipeMake('ahead')}>
                   <View style={makingBox} pointerEvents="box-none">{placeholderOf(row)}</View>
-                </Animated.View>
+                </MakingLayer>
               ))}
             </View>
           ) : null}
@@ -2024,6 +2039,7 @@ function PaneSurfaceView({
   onScroll,
   swipe,
   onSelect,
+  onTouched,
   selecting,
   onSelectionPress,
   onSelectionEnd,
@@ -2059,6 +2075,8 @@ function PaneSurfaceView({
   onScroll: (paneId: string, grid: Grid, height: number, points: number) => void;
   swipe: PaneSwipe;
   onSelect: (paneId: string) => void;
+  /** Any touch on the Pane, before the Surface has it. */
+  onTouched?: () => void;
   /** A Selection is open on the active Pane. */
   selecting: boolean;
   /** A long press on the Surface, which has no text until it is given some. */
@@ -2126,6 +2144,7 @@ function PaneSurfaceView({
 
   return (
     <Animated.View
+      onTouchStart={onTouched}
       style={[styles.paneBox, slot.box, moved, painted ? null : styles.unseen]}
       pointerEvents={painted ? 'auto' : 'none'}
       accessibilityElementsHidden={!painted}
@@ -2741,6 +2760,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     overflow: 'hidden',
   },
+  place: { flex: 1 },
   /** The Placeholders' column: they share the height equally. */
   makingBox: {
     position: 'absolute',

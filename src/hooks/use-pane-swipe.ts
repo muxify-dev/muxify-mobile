@@ -65,6 +65,8 @@ export function usePaneSwipe(options: {
   panes: Pane[];
   activePaneId: string;
   follows: boolean;
+  /** Whether a swipe left goes to a loading Pane, which comes in over the Pane by itself. */
+  makeAhead: boolean;
   /** The width the Pane slides across. */
   width: number;
   /** Whether a Selection holds a Pane, and with it every horizontal drag. */
@@ -135,7 +137,7 @@ export function usePaneSwipe(options: {
 
   const drag = useCallback(
     (translation: number, width: number, ticks: boolean) => {
-      if (now.current.frozen() || !hasPaneToSwipeTo(now.current.panes)) return;
+      if (now.current.frozen() || !(now.current.makeAhead || hasPaneToSwipeTo(now.current.panes))) return;
       const was = pastCommit(state.current);
       send({ type: 'drag', translation, width });
       if (ticks && pastCommit(state.current) !== was) swipeTick();
@@ -153,6 +155,11 @@ export function usePaneSwipe(options: {
       const { attach, panes, frozen } = now.current;
       // The next Pane is not in yet, so there is no Pane to swipe.
       if (frozen() || state.current.phase === 'committing') return;
+      if (direction === 'left' && now.current.makeAhead) {
+        attach?.swipeMake('ahead');
+        cancel();
+        return;
+      }
       const pane = paneForSwipe(panes, direction);
       if (!pane || attach?.selectPane(pane.id) !== 'now') {
         cancel();
@@ -177,7 +184,7 @@ export function usePaneSwipe(options: {
     [],
   );
 
-  const swipes = hasPaneToSwipeTo(options.panes);
+  const swipes = options.makeAhead || hasPaneToSwipeTo(options.panes);
 
   return { offset, leaving, swipes, drag, swipe, cancel, panePainted, isTransitioning };
 }

@@ -35,7 +35,10 @@ The user chose the goal and the rules of the intent on the planning page
   late key. A scroll or a tap is not a key and is not moved. The Composer
   Send is addressed to its Draft's Pane and is not moved.
 - **A make hold keeps the keys typed while a Pane is made.** It is one hold
-  for each tap, in the order tapped, and the newest hold gets the keys. It
+  for each tap, in the order tapped, and the hold of the loading Pane in
+  front gets the keys: the newest one, unless the user swiped to another. When
+  the user swiped back to a real Pane, that Pane gets the keys and no hold
+  does, and it stays the active Pane when tmux makes the new one. It
   lives in the Attach and outside the Outbox, because the Outbox cannot
   address a Pane that does not exist (a new Lane reads the Pane at once, and
   an unknown Pane reads as gone, which discards the keys). When the verb ends

@@ -1642,7 +1642,9 @@ of a pick. A start without one does not run. A Split or New Window shows a Place
 frame of the tap, in the place that the new Pane takes: the right or lower half of the old Pane, or the whole Window
 when Zoom is on or the Window is new. With Zoom on, a new Pane slides in over the old one, from the right for Split right
 and from below for Split down. It has the loading animation of a Session switch, and the keys typed meanwhile,
-dimmed. Tmux's answer replaces it with the real Pane or Window. A refusal puts its reason there until Close.
+dimmed. You can swipe right from a loading Pane to the Pane that was split, and left to the loading Pane again. The keys
+go to the Pane in front. A Pane that you went back to stays in front when tmux makes the new one, and a refusal is then
+an Event. Tmux's answer replaces it with the real Pane or Window. A refusal puts its reason there until Close.
 _Avoid_: skeleton, optimistic update
 
 **Outbox**:
@@ -1690,7 +1692,8 @@ An unsent tap expires at 30 s. A sent tap still checks the Op on reconnect.
 The Session also keeps the Pane that the
 Op made, so the guard ends every verb as made (with that Pane), refused, or
 dropped, also after a break. Keys typed between the tap and that end are kept
-in a make hold, one for each tap in the order tapped. They go to the new Pane
+in a make hold, one for each tap in the order tapped, while the loading Pane is
+in front. They go to the new Pane
 when the verb is made, and are held on the old Pane when it is not. See ADR 0023,
 ADR 0039 and ADR 0098.
 _Avoid_: retry (for a receipt check)

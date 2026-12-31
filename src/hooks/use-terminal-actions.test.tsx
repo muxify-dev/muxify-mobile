@@ -11,7 +11,7 @@ import type { ComposerDestination } from '@/composer/types';
 import { createTestClock } from '@/lib/test-clock';
 import { systemClock } from '@/lib/clock';
 import type { VerbFate, VerbWatch } from '@/outbox/verb-lane';
-import type { Attach, Paste } from '@/tmux/attach';
+import type { Attach, OnFate, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 import { sessionSwitch } from '@/tmux/session-switch';
 
@@ -51,7 +51,7 @@ function fakeAttach() {
       },
     }),
     // tmux made the Pane, unless a test says otherwise.
-    split: jest.fn<Promise<void>, ['right' | 'down', ((fate: VerbFate) => void)?, VerbWatch?]>(async (_direction, onFate) => { onFate?.({ kind: 'made', paneId: '%3' }); }),
+    split: jest.fn<Promise<void>, ['right' | 'down', OnFate?, VerbWatch?]>(async (_direction, onFate) => { onFate?.({ kind: 'made', paneId: '%3' }); }),
     newWindow: jest.fn<Promise<void>, [((fate: VerbFate) => void)?, VerbWatch?]>(async (onFate) => { onFate?.({ kind: 'made', paneId: '%4' }); }),
     paste: jest.fn<Promise<void>, [Paste, unknown]>(async () => {}),
     selectPane: jest.fn((id: string) => {
@@ -168,6 +168,16 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     expect(actions.making.map((each) => each.slidesOver)).toEqual([null]);
     await tmux.answer(0, { kind: 'made', paneId: '%3' });
     expect(actions.making).toEqual([]);
+  });
+
+  it('says why as an Event when the user went back before tmux refused, and leaves no Placeholder', async () => {
+    let end: OnFate = () => {};
+    attach.split.mockImplementation(async (_direction, onFate) => { end = onFate ?? end; });
+    await act(() => actions.runVerb('split-right'));
+    await act(async () => { end({ kind: 'refused', error: 'no space for new pane' }, true); });
+    expect(actions.making).toEqual([]);
+    expect(screen.getByText('Could not split the Pane')).toBeTruthy();
+    expect(screen.getByText('No space for a new Pane')).toBeTruthy();
   });
 
   it('shows a Window Placeholder for New Window', async () => {

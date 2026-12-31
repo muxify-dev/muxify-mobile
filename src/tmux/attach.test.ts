@@ -1031,6 +1031,115 @@ describe('the keyboard the user wants', () => {
       expect(kit.attach.state().keyboard).toBe('up');
     });
 
+    it('stays on the old Pane that the user went back to, and gives each Pane the keys typed on it', async () => {
+      const { kit, server } = await making();
+      const [host] = kit.hosts;
+      host.hold('if-shell');
+      const fates: unknown[][] = [];
+      const split = kit.attach.split('right', (...fate) => fates.push(fate));
+      await settle();
+      expect(kit.attach.state()).toMatchObject({ frontMake: 1, makeAhead: false });
+      type(kit, '%0', 'new');
+      expect(kit.attach.swipeMake('back')).toBe(true);
+      expect(kit.attach.state()).toMatchObject({ frontMake: null, makeAhead: true, staysOnPane: true });
+      type(kit, '%0', 'old');
+      await settle();
+
+      host.answering('list-panes', (command) => command.includes("'-s'") ? ['%0', '%2'] : [
+        `0\t%0\tzsh\t${wentBack ? 1 : 0}\t/home/user\tb25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]`,
+        `1\t%2\tzsh\t${wentBack ? 0 : 1}\t/home/user\tb25d,49x41,0,0[49x20,0,0,0,49x20,0,21,2]`,
+      ]);
+      let wentBack = false;
+      host.answering('select-pane', () => { wentBack = true; return []; });
+      const actives: (string | undefined)[] = [];
+      kit.attach.subscribe(({ topology }) => actives.push(topology.activePane?.id));
+      host.release();
+      await split;
+      await settle();
+      type(kit, '%0', '!');
+      await settle();
+
+      expect(host.commands).toContain("'select-pane' '-Z' '-t' '%0'");
+      expect(kit.attach.state().topology.panes.map((pane) => pane.id)).toEqual(['%0', '%2']);
+      expect(new Set(actives)).toEqual(new Set(['%0']));
+      expect([server.typed('%0'), server.typed('%2')]).toEqual(['old!', 'new']);
+      expect(kit.attach.state()).toMatchObject({ frontMake: null, makeAhead: false, staysOnPane: false, keyboard: 'onOpen' });
+      expect(fates).toEqual([[{ kind: 'made', paneId: '%2' }, true]]);
+    });
+
+    /** Each Host lists the Panes that the splits made, and its active Pane follows the splits and `select-pane`. */
+    function listsSplits({ kit, sessions }: Awaited<ReturnType<typeof making>>): void {
+      let seen = 0;
+      let active = '%0';
+      const ids = () => {
+        if (sessions.ran.length > seen) active = `%${sessions.ran.length + 1}`;
+        seen = sessions.ran.length;
+        return ['%0', ...sessions.ran.map((_, index) => `%${index + 2}`)];
+      };
+      const rows = () => {
+        const panes = ids();
+        const height = Math.floor(41 / panes.length) - 1;
+        const cells = panes.map((id, index) => `49x${height},0,${index * (height + 1)},${id.slice(1)}`).join(',');
+        const layout = panes.length === 1 ? 'b25d,49x41,0,0,0' : `b25d,49x41,0,0[${cells}]`;
+        return panes.map((id, index) => `${index}\t${id}\tzsh\t${id === active ? 1 : 0}\t/home/user\t${layout}`);
+      };
+      for (const host of kit.hosts) {
+        host.answering('list-panes', (command) => command.includes("'-s'") ? ids() : rows());
+        host.answering('select-pane', (command) => {
+          ids();
+          active = /'(%\d+)'$/.exec(command)?.[1] ?? active;
+          return [];
+        });
+      }
+    }
+
+    it('stays on the old Pane across a break, when tmux made the new one and its answer was lost', async () => {
+      const made = await making();
+      const { kit, server, sessions } = made;
+      listsSplits(made);
+      kit.hosts[0].mute();
+      const split = kit.attach.split('right');
+      await settle();
+      type(kit, '%0', 'new');
+      expect(kit.attach.swipeMake('back')).toBe(true);
+      const actives = new Set<string | undefined>();
+      kit.attach.subscribe(({ topology }) => actives.add(topology.activePane?.id));
+      kit.hosts[0].drop();
+      await split;
+
+      kit.hosts[1].accept();
+      await settle();
+      type(kit, '%0', 'old');
+      await settle();
+
+      expect(sessions.ran).toHaveLength(1);
+      expect(kit.attach.state().topology.panes.map((pane) => pane.id)).toEqual(['%0', '%2']);
+      expect([...actives]).toEqual(['%0']);
+      expect(kit.hosts[1].commands).toContain("'select-pane' '-Z' '-t' '%0'");
+      expect([server.typed('%0'), server.typed('%2')]).toEqual(['old', 'new']);
+    });
+
+    it('splits the Pane in front at a second tap after going back, and gives each new Pane its own keys', async () => {
+      const made = await making();
+      const { kit, server, sessions } = made;
+      listsSplits(made);
+      kit.hosts[0].hold('if-shell');
+      const first = kit.attach.split('right');
+      await settle();
+      type(kit, '%0', 'one');
+      kit.attach.swipeMake('back');
+      const second = kit.attach.split('down');
+      await settle();
+      type(kit, '%0', 'two');
+      kit.hosts[0].release();
+      await Promise.all([first, second]);
+      await settle();
+
+      expect(sessions.ran).toEqual(['split-window -h -Z -t %0', 'split-window -v -Z -t %0']);
+      expect([server.typed('%0'), server.typed('%2'), server.typed('%3')]).toEqual(['', 'one', 'two']);
+      expect(kit.attach.state().topology.activePane?.id).toBe('%3');
+    });
+
     it('shows the typed keys for the new Pane while tmux has not answered, and tells the verb how it ended once', async () => {
       const { kit } = await making();
       kit.hosts[0].hold('if-shell');
@@ -4478,7 +4587,7 @@ describe('a split or New Window across a break', () => {
     await made;
     expect(watch.show).toHaveBeenLastCalledWith('sending');
     expect(fate).toHaveBeenCalledWith({ kind: 'made', paneId: '%2' });
-    expect(sessions.ran).toEqual(['split-window -v -Z -t work:']);
+    expect(sessions.ran).toEqual(['split-window -v -Z -t %0']);
   });
 
   it('drops a New Window 30 seconds from an offline tap and never sends it later', async () => {
@@ -4503,7 +4612,7 @@ describe('a split or New Window across a break', () => {
 
     await kit.attach.split('down');
 
-    expect(sessions.ran).toEqual(['split-window -v -Z -t work:']);
+    expect(sessions.ran).toEqual(['split-window -v -Z -t %0']);
   });
 
   it('ends without an error when the answer is lost, and does not split again after the reconnect', async () => {
@@ -4517,7 +4626,7 @@ describe('a split or New Window across a break', () => {
     kit.hosts[1].accept();
     await settle();
 
-    expect(sessions.ran).toEqual(['split-window -h -Z -t work:']);
+    expect(sessions.ran).toEqual(['split-window -h -Z -t %0']);
     expect(kit.said()).toContain('verbs: Op 1 (split right in work) waits for the Connection to learn if tmux ran it');
     expect(kit.said()).toContain('verbs: Op 1 (split right in work) ran before the break');
   });
@@ -4543,7 +4652,7 @@ describe('a split or New Window across a break', () => {
 
     await expect(kit.attach.split('right')).resolves.toBeUndefined();
 
-    expect(sessions.ran).toEqual(['split-window -h -Z -t work:']);
+    expect(sessions.ran).toEqual(['split-window -h -Z -t %0']);
     expect(kit.attach.state().trouble?.text).toContain('the Host refused list-windows');
   });
 
@@ -4625,7 +4734,7 @@ describe('a split or New Window across a break', () => {
     sessions.refuse(null);
     await kit.attach.split('down');
 
-    expect(sessions.ran).toEqual(['split-window -v -Z -t work:']);
+    expect(sessions.ran).toEqual(['split-window -v -Z -t %0']);
   });
 
   it('cancels the unsent Split when the user closes its Placeholder', async () => {
