@@ -102,19 +102,21 @@ export class LoadingPass extends Component<PassProps, PassState> {
 interface PaneLoadingProps {
   animation: PaneAnimation | null;
   color: ColorValue;
+  /** What VoiceOver says of the wait. */
+  label?: string;
 }
 
-export function PaneLoading({ animation, color }: PaneLoadingProps) {
-  return animation ? <Frame sequence={animation} color={color} /> : null;
+export function PaneLoading({ animation, color, label = 'Reading the Pane' }: PaneLoadingProps) {
+  return animation ? <Frame sequence={animation} color={color} label={label} /> : null;
 }
 
-function Frame({ sequence, color }: { sequence: PaneAnimation; color: ColorValue }) {
+function Frame({ sequence, color, label }: { sequence: PaneAnimation; color: ColorValue; label: string }) {
   const [grid, setGrid] = useState({ columns: 0, rows: 0 });
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel="Reading the Pane"
+      accessibilityLabel={label}
       pointerEvents="none"
       style={styles.center}
       onLayout={({ nativeEvent: { layout } }) => {

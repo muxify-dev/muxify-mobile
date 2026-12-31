@@ -14,7 +14,8 @@
 #    Pane at once, before tmux has made the first Pane. A key typed meanwhile shows
 #    dimmed in the newest Placeholder. When tmux has answered all three, the
 #    Placeholders and the header's "Splitting the Pane" are gone, and the key
-#    went to the new Pane and not the old one (D1).
+#    went to the new Pane and not the old one (D1). The Placeholder is in the
+#    place of the new Pane: the Window with Zoom on, the right half with it off.
 # 3  New Window from Options: a Placeholder Window shows at once, and goes when
 #    tmux has made the Window.
 #
@@ -110,6 +111,20 @@ key_centre() {
 }
 # Some text view on screen, not a key, says $1.
 shown_starting_text() { [ "$(shown "$1")" -ge 1 ]; }
+# The Placeholder Pane is in the $1 (whole or right) of the part of the Window in sight.
+placeholder_fills() {
+  agent-device snapshot --json 2>/dev/null | PLACE="$1" python3 -c "
+import json, os, sys
+rects = {}
+for n in json.load(sys.stdin)['data']['nodes']:
+    if n.get('identifier') in ('placeholder-pane', 'surface-area'): rects.setdefault(n['identifier'], n['rect'])
+if len(rects) < 2: sys.exit('no Placeholder Pane or no Surface area')
+new, area = rects['placeholder-pane'], rects['surface-area']
+left = area['x'] + (area['width'] / 2 if os.environ['PLACE'] == 'right' else 0)
+near = lambda a, b: abs(a - b) <= 2
+ok = near(new['x'], left) and near(new['x'] + new['width'], area['x'] + area['width']) and near(new['y'], area['y'])
+sys.exit(None if ok else f'the Placeholder Pane is at {new}, and the area is {area}')"
+}
 exists_label() { agent-device is exists "label=\"$1\"" >/dev/null 2>&1; }
 keyboard_up() { [ -n "$(frame_of return)" ]; }
 
@@ -149,6 +164,8 @@ agent-device press 'label="Chat View"' >/dev/null 2>&1
 agent-device wait 'id="chat-view"' 30000 >/dev/null 2>&1 || fail "the Pane has no Chat View"
 TEXT="SLOW-SAY $$"
 agent-device fill 'id="composer-input"' "$TEXT" >/dev/null 2>&1 || fail "could not type into the Composer"
+# The fill hides the keyboard and raises it again. A press before it is back goes to the place of Send without the keyboard.
+wait_until 10 "the keyboard to come back" keyboard_up || fail "the keyboard did not come back after the text"
 press_send() { agent-device press 'label="Send"' --settle >"$ROOT/press.out" 2>&1; }
 wait_until 10 "a press on Send" press_send || fail "could not press Send: $(cat "$ROOT/press.out")"
 # The bubble (and then the Transcript's row) holds the text, and the input does not. A row is several nodes in the tree, so
@@ -185,6 +202,7 @@ read -r KEY_X KEY_Y <<<"$(key_centre "$KEY")"
 grip_slot_11 "${device[@]}"
 # The Placeholder comes in the frame of the tap: tmux, a round trip away, has made no Pane yet.
 wait_until 3 "a Placeholder Pane" shown_is "placeholder-pane" 1 || fail "tap 1: no Placeholder Pane on screen"
+placeholder_fills whole || fail "tap 1: with Zoom on, the Placeholder Pane does not fill the Window"
 [ "$(panes_in_window)" = 1 ] || fail "tap 1: tmux already made a Pane, so the Placeholder was not there at once"
 wait_until 3 "the header's Splitting the Pane" shown_starting "Splitting the Pane" || fail "the header does not say Splitting the Pane"
 for tap in 2 3; do
@@ -210,6 +228,20 @@ wait_until 20 "the key in the newest Pane" bash -c "tmux list-panes -t '$WINDOW'
   || fail "the key typed meanwhile reached none of the new Panes"
 [ "$(pane_text "$OLD" | grep -c "$KEY")" = 0 ] || fail "the key typed meanwhile reached the old Pane"
 echo "     the Placeholders and the header's words went, and the key is in a new Pane"
+
+# Zoom off: the new Pane loads in the right half, where tmux puts it.
+on_host "tmux kill-pane -a -t '$WINDOW'"
+wait_until 20 "one Pane" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 1 ]" || fail "the other Panes stay"
+agent-device press 'label="Options"' >/dev/null 2>&1 || fail "no Options menu"
+agent-device wait 'role=button label="Unzoom Pane"' 8000 >/dev/null || fail "no Unzoom Pane in Options"
+agent-device press 'role=button label="Unzoom Pane"' >/dev/null 2>&1
+agent-device wait stable 500 "$(attach_ms 8)" >/dev/null 2>&1
+grip_slot_11 "${device[@]}"
+wait_until 3 "a Placeholder Pane with Zoom off" shown_is "placeholder-pane" 1 || fail "Zoom off: no Placeholder Pane on screen"
+placeholder_fills right || fail "Zoom off: the Placeholder Pane is not in the right half"
+wait_until 60 "no Placeholder Pane" shown_is "placeholder-pane" 0 || fail "Zoom off: the Placeholder stays"
+[ "$(panes_in_window)" = 2 ] || fail "Zoom off: tmux has $(panes_in_window) Panes, not 2"
+echo "     the Placeholder fills the Window with Zoom on, and the right half with Zoom off"
 
 echo "3/4  New Window shows a Placeholder Window at once"
 agent-device press 'label="Options"' >/dev/null 2>&1 || fail "no Options menu"

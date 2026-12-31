@@ -1118,13 +1118,16 @@ export default function TerminalScreen() {
 
   const { disconnect, runVerb, pastePath, making } = useTerminalActions({ attach, holder, goHome, raise });
   /**
-   * Where the Placeholders go: a New Window fills the Window, as the Window
-   * will. A new Pane takes the lower part of the active Pane's slot, one
-   * strip for each tap, so every tap shows.
+   * Where the Placeholders go: the place that the new Pane takes. A New Window
+   * fills the Window, and so does a new Pane when the Zoom preference zooms it.
    */
+  const oldest = making[0]?.placeholder;
+  /** One picture for the taps that wait together. */
+  const makingAnimation = usePaneLoading(making.length > 0);
   const makingBox = placeholderBox(
     containerSize,
-    making.some(({ placeholder }) => placeholder.kind === 'window') ? null : activeSlot?.box ?? null,
+    !activeSlot || state?.zoomed || oldest?.kind !== 'pane' || making.some(({ placeholder }) => placeholder.kind === 'window')
+      ? null : { pane: activeSlot.box, direction: oldest.direction },
     making.length,
   );
   /** The Splits: the Panes sheet's bottom bar. The sheet closes at the tap, and the Placeholder shows what tmux has not answered. */
@@ -1784,6 +1787,8 @@ export default function TerminalScreen() {
                   typed={row.progress === 'failed' ? '' : state?.typedForNew[activeMakes.indexOf(row) - (activeMakes.length - state.typedForNew.length)] ?? ''}
                   foreground={terminal.foreground}
                   dim={terminal.dim}
+                  animation={makingAnimation}
+                  accent={chrome.controlAccent}
                 />
               ))}
             </View>
