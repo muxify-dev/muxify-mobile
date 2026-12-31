@@ -14,8 +14,8 @@ Suites: `slow-topic` `window-pick` `ls-round-trip` `header` `selection` `open-li
 - `selection` selects text with a long press, copies it, and pastes into the Pane (`selection`).
 - `open-links` opens a tapped http or https link in the Web View as a Phone Tab, and sends the Pane no click (`open-links`).
 - `split-focus` gives the keyboard to the new Pane after a split (`split-focus`).
-- `split-deadline` checks the Placeholder frame, words and colour before and after the 30 s limit and when tmux refuses.
-- `slow-link` holds each chunk of the link, and proves that a Split or New Window shows its Placeholder Pane or Window in the frame of the tap, shows the keys typed meanwhile dimmed, and drops both when tmux answers (`slow-link`).
+- `split-deadline` checks the place, words, colour and loading animation of the Placeholder before and after the 30 s limit and when tmux refuses.
+- `slow-link` holds each chunk of the link, and proves that a Split or New Window shows its Placeholder Pane or Window in the frame of the tap and in the place of the new Pane, with Zoom on and off, shows the keys typed meanwhile dimmed, and drops both when tmux answers (`slow-link`).
 - `direct-terminal` opens a Pane from a link, past the iOS alert (`direct-terminal`).
 - `regressions` keeps every fixed bug fixed (`regressions`).
 - `attach` drives the Attach against a real tmux, with no simulator (`jest:control-mode`).

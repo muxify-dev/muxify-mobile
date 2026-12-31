@@ -20,6 +20,15 @@ for (name, label, red) in [
     guard screen.frame("surface-area") == pane else { fail("the Surface moved in \(name)") }
     if ["waiting", "expired", "retry"].contains(name), frame != slot { fail("the retry moved in \(name)") }
     if name == "unknown", frame != sent { fail("the unanswered Split moved") }
+    if name != "expired", name != "refused" {
+        // The loading animation of a Session switch, in the accent blue.
+        let picture = screen.matching(frame) { r, g, b in b > 170 && r < 110 && g > 70 && g < 200 }
+        guard picture.count > 400 else { fail("no loading animation in \(name): \(picture.count) blue pixels") }
+    }
+    if name == "sending" {
+        print("PASS: Splitting…, the animation and no words, frame \(frame)")
+        continue
+    }
     let text = screen.frame(label)
     guard frame.contains(text) else { fail("\(label) is outside the Placeholder") }
     let matches = screen.matching(text) { r, g, b in

@@ -208,11 +208,29 @@ export function clippedRowHeight(slide: number, cell: Extent | null): number {
   return Math.ceil(slide / cell.height) * cell.height - slide;
 }
 
-/** The Window can extend behind the keyboard. A Placeholder needs room for its actions above it. */
-export function placeholderBox(area: Extent, pane: PaneBox | null, count: number): PaneBox {
-  if (!pane) return { left: 0, top: 0, ...area };
+/** The smallest place that holds what a Placeholder says and its two actions. */
+const PLACEHOLDER_ROOM: Extent = { width: 160, height: 64 };
+
+/**
+ * Where the Placeholders of `count` taps go, in the part of the Window that the
+ * keyboard leaves in sight.
+ *
+ * `split` is the Pane that tmux divides and the direction of the oldest tap: the
+ * new Pane takes the right or the lower half of it. Null is a new Pane that
+ * fills the Window, as a New Window does, and as a split does with Zoom on.
+ * The Placeholders share that place, one under the other. A place too small for
+ * their words and actions grows over the old Pane.
+ */
+export function placeholderBox(area: Extent, split: { pane: PaneBox; direction: 'right' | 'down' } | null, count: number): PaneBox {
+  if (!split) return { left: 0, top: 0, ...area };
+  const { pane, direction } = split;
   const top = Math.max(0, pane.top);
+  const right = Math.min(area.width, pane.left + pane.width);
   const bottom = Math.min(area.height, pane.top + pane.height);
-  const height = Math.min(area.height, Math.max(64 * count, (bottom - top) * count / (count + 1)));
-  return { left: pane.left, width: pane.width, top: Math.max(0, bottom - height), height };
+  const half = direction === 'right'
+    ? { width: pane.width / 2, height: bottom - top }
+    : { width: pane.width, height: (bottom - top) / 2 };
+  const width = Math.min(area.width, Math.max(PLACEHOLDER_ROOM.width, half.width));
+  const height = Math.min(area.height, Math.max(PLACEHOLDER_ROOM.height * count, half.height));
+  return { left: Math.max(0, right - width), top: Math.max(0, bottom - height), width, height };
 }

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 
+import { usePaneLoading } from '@/components/pane-loading';
 import { PlaceholderPane } from '@/components/placeholder-pane';
 import { CHROME } from '@/constants/app-theme';
 import { NoticeLayer, PASS_THROUGH_MS } from '@/components/notice-layer';
@@ -68,6 +69,7 @@ let raise: Raise;
 
 function Screen() {
   const { raise: raised, notices } = useRaisedNotices('terminal-action');
+  const loading = usePaneLoading(true);
   const shown = useTerminalActions({
     attach: attach as unknown as Attach,
     holder: holder as unknown as AttachHolder,
@@ -81,7 +83,7 @@ function Screen() {
   return <NoticeLayer notices={notices} clock={layerClock}>
     <Text>Pane</Text>
     {shown.making.map((row) => <PlaceholderPane key={row.target} placeholder={row.placeholder} status={row}
-      foreground="#fff" dim="#777" typed="" />)}
+      foreground="#fff" dim="#777" typed="" animation={loading} accent="#0af" />)}
   </NoticeLayer>;
 }
 
@@ -181,7 +183,7 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     const close = actions.making[0].close;
     await act(() => { watch.show('sending'); close(); });
     expect(watch.signal.aborted).toBe(false);
-    expect(screen.getByText('Splitting…')).toBeTruthy();
+    expect(screen.getByLabelText('Splitting…')).toBeTruthy();
     await act(() => watch.show('unknown'));
     expect(screen.getByText('Not known yet')).toHaveStyle({ backgroundColor: '#ffd9a0' });
     expect(screen.getByText('The app checks when the link is back.')).toBeTruthy();

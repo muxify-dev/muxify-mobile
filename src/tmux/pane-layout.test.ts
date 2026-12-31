@@ -262,19 +262,43 @@ describe('the partial row clipped above the Window', () => {
 describe('the visible place for a Split', () => {
   const size = { width: 402, height: 414 };
   const full = { left: 0, top: 0, width: 402, height: 680 };
+  const down = (pane: typeof full) => ({ pane, direction: 'down' as const });
+  const right = (pane: typeof full) => ({ pane, direction: 'right' as const });
+
+  it('is the half of the Pane that the new Pane takes', () => {
+    const area = { width: 402, height: 680 };
+    expect(placeholderBox(area, right(full), 1)).toEqual({ left: 201, top: 0, width: 201, height: 680 });
+    expect(placeholderBox(area, down(full), 1)).toEqual({ left: 0, top: 340, width: 402, height: 340 });
+  });
+
+  it('stays in that half for each more tap, while they fit', () => {
+    const area = { width: 402, height: 680 };
+    for (const count of [2, 3]) expect(placeholderBox(area, right(full), count)).toEqual(placeholderBox(area, right(full), 1));
+  });
+
   it('keeps the actions above the keyboard and inside a slid Pane', () => {
     for (const top of [0, -266]) {
-      expect(placeholderBox(size, { ...full, top }, 1)).toEqual({ left: 0, top: 207, width: 402, height: 207 });
+      expect(placeholderBox(size, down({ ...full, top }), 1)).toEqual({ left: 0, top: 207, width: 402, height: 207 });
+      expect(placeholderBox(size, right({ ...full, top }), 1)).toEqual({ left: 201, top: 0, width: 201, height: 414 });
     }
   });
 
   it('keeps controls visible even when the Pane is one line high', () => {
-    const box = placeholderBox(size, { ...full, top: 394, height: 20 }, 1);
+    const box = placeholderBox(size, down({ ...full, top: 394, height: 20 }), 1);
     expect(box.height).toBeGreaterThanOrEqual(64);
     expect(box.top + box.height).toBe(414);
   });
 
-  it('uses the entire visible area for a New Window', () => {
+  it('keeps room for the actions in a narrow Pane, on the screen', () => {
+    for (const left of [0, 312]) {
+      const box = placeholderBox(size, right({ ...full, left, width: 90 }), 1);
+      expect(box.width).toBe(160);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.left + box.width).toBeLessThanOrEqual(402);
+    }
+  });
+
+  it('uses the entire visible area for a New Window, and for a Split with Zoom on', () => {
     expect(placeholderBox(size, null, 1)).toEqual({ top: 0, left: 0, ...size });
   });
 });
