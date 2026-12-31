@@ -48,3 +48,31 @@ for name in ["longer", "down", "needs"] {
     guard ink == firstInk else { fail("M changed from \(firstInk) to \(ink) in \(name)") }
 }
 print("PASS: the same blue M on the first open and switch, RGB \(firstInk)")
+
+let first = try Screen("first")
+let needsHelp = try Screen("needs")
+let retry = try Screen("retry")
+for screen in [needsHelp, retry] {
+    guard edges(screen, "Reading the Pane") == edges(first, "Reading the Pane") else {
+        fail("the M moved on \(screen.name)")
+    }
+}
+let action = "Trying now…"
+guard edges(needsHelp, "Try now") == edges(retry, action),
+      edges(needsHelp, needs) == edges(retry, needs),
+      edges(needsHelp, "Go Home") == edges(retry, "Go Home") else { fail("retry moved the buttons or reason") }
+let amber = retry.matching(retry.frame(action)) { r, g, b in r > 210 && g > 115 && g < 195 && b < 115 }
+guard amber.count > 40 else { fail("retry did not turn amber") }
+print("PASS: fixed M and buttons, \(amber.count) amber pixels in \(action)")
+
+if URL(fileURLWithPath: CommandLine.arguments[1]).lastPathComponent == "6000" {
+    let refused = try Screen("refused")
+    let reason = refused.frame("Dev Host did not accept the sign-in.")
+    let red = refused.matching(reason) { r, g, b in r > 210 && g < 110 && b < 115 }
+    guard red.count > 40, edges(refused, "Reading the Pane") == edges(first, "Reading the Pane"),
+          !refused.nodes.contains(where: { $0.label == "Try now" || $0.label == "Try again" }) else {
+        fail("the refusal moved the M or offered a retry")
+    }
+    _ = refused.frame("Edit Host")
+    print("PASS: refused sign-in in red with Edit Host and the same M frame")
+}

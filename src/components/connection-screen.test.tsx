@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { Appearance } from '@/constants/app-theme';
 import type { Cover } from '@/domain/cover';
@@ -77,6 +77,32 @@ describe('the Outage of the open Host', () => {
     expect(says('Dev Host does not answer. Trying again.')).toBe(true);
     pass(42_000);
     expect(says('Still no answer. Check that Dev Host is on and that this phone is online.')).toBe(true);
+  });
+
+  it('shows one retry in place through a switch and stops when the Host answers', () => {
+    const onAction = jest.fn();
+    const draw = (switching: boolean, cover: Shown | null) => (
+      <ConnectionScreen hostId="dev" switching={switching} cover={cover} place={null}
+        palette={palette} appearance="dark" onAction={onAction} />
+    );
+    const { rerender } = render(draw(true, null));
+    pass(60_000);
+    const button = screen.getByText('Try now');
+    fireEvent.press(button);
+    fireEvent.press(button);
+    expect(onAction.mock.calls).toEqual([['try-again']]);
+    rerender(draw(false, WAITING));
+    pass(7_999);
+    expect(says('Trying now…')).toBe(true);
+    pass(1);
+    expect(says('Still trying…')).toBe(true);
+    rerender(draw(false, FAILED));
+    expect(says('Still trying…')).toBe(false);
+    fireEvent.press(screen.getByText('Try again'));
+    pass(999);
+    expect(says('Trying now…')).toBe(true);
+    pass(1);
+    expect(says('Try again')).toBe(true);
   });
 
   it('uses the original loss on a late mount and after Try now', () => {

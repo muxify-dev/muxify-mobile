@@ -1,6 +1,6 @@
 import { PlatformColor, StyleSheet, Text, View } from 'react-native';
 import { HostKeyQuestion } from './host-key-question';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoadingPass, PaneLoading, usePaneLoading, type PaneAnimation } from '@/components/pane-loading';
 import type { Appearance } from '@/constants/app-theme';
 import { actionLabel, type Cover, type CoverAction, type Place } from '@/domain/cover';
@@ -48,16 +48,24 @@ export function ConnectionScreen({ cover, interrupt, switching, tappedAt, hostId
   const reason = failure?.stop === 'authentication' && place ? signInRefused(place.hostName) : failure?.title ?? note;
   const actions: readonly CoverAction[] = failure?.actions ?? (needsHelp ? ['try-again', 'go-home'] : note ? ['go-home'] : []);
   const color = failure || needsHelp ? palette.destructive : PlatformColor('systemOrange');
+  const retrying = waiting && (!('retryAt' in link) || link.retryAt <= systemClock.now());
+  const retry = useRetry(retrying, hostId);
   const status = cover && failure?.stop === 'key-changed' ? (
     <HostKeyQuestion cover={cover} host={place?.hostName ?? 'this Host'} fingerprint={props.fingerprint} onAction={onAction} />
   ) : reason ? (
     <View style={styles.below} pointerEvents="box-none" testID={switching ? 'switch-status' : undefined}>
       <Text style={{ color, textAlign: 'center' }}>{reason}</Text>
       <View style={styles.buttons}>
-        {actions.map((action) => (
+        {actions.map((action) => action === 'try-again' || action === 'reconnect' ? (
+          <Text key="retry" accessibilityRole="button" disabled={!!retry.text}
+            onPress={() => retry.press(() => onAction(action))}
+            style={[styles.action, styles.retry, { color: retry.text ? PlatformColor('systemOrange') : palette.controlAccent }]}>
+            {retry.text ?? (needsHelp ? 'Try now' : actionLabel(action))}
+          </Text>
+        ) : (
           <Text key={action} accessibilityRole="button" onPress={() => onAction(action)}
             style={[styles.action, { color: palette.controlAccent }]}>
-            {needsHelp && action === 'try-again' ? 'Try now' : actionLabel(action)}
+            {actionLabel(action)}
           </Text>
         ))}
       </View>
@@ -76,7 +84,34 @@ export function ConnectionScreen({ cover, interrupt, switching, tappedAt, hostId
   );
 }
 
+function useRetry(active: boolean, hostId?: string) {
+  const [stage, setStage] = useState<'minimum' | 'trying' | 'slow' | null>(null);
+  const pressed = useRef(false);
+  const busy = stage !== null && (stage === 'minimum' || active);
+  useEffect(() => {
+    if (!busy) {
+      pressed.current = false;
+      setStage(null);
+      return;
+    }
+    const minimum = systemClock.after(1000, () => setStage('trying'));
+    const slow = systemClock.after(8000, () => setStage('slow'));
+    return () => {
+      systemClock.cancel(minimum);
+      systemClock.cancel(slow);
+    };
+  }, [busy, hostId]);
+  const press = (onPress: () => void) => {
+    if (pressed.current) return;
+    pressed.current = true;
+    setStage('minimum');
+    onPress();
+  };
+  return { press, text: busy ? stage === 'slow' ? 'Still trying…' : 'Trying now…' : null };
+}
+
 const styles = StyleSheet.create({
+  retry: { minWidth: 140, textAlign: 'center' },
   below: { position: 'absolute', top: '50%', marginTop: 104, left: 12, right: 12, alignItems: 'center' },
   buttons: { flexDirection: 'row', justifyContent: 'center' },
   action: { paddingHorizontal: 10, minHeight: 44, lineHeight: 44 },

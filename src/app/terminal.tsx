@@ -1726,11 +1726,18 @@ export default function TerminalScreen() {
           <LoadingPass animation={animation} interrupt={dim || cover.kind === 'connection-screen' && !!cover.failure}>
             {loading ? (
               <View style={[StyleSheet.absoluteFill, { backgroundColor: chrome.background }]} testID="switch-loading">
-                {transition.confirmed && slots.length ? slots.map((slot) => (
+                {transition.confirmed && slots.length > 1 ? slots.map((slot) => (
                   <View key={slot.pane.id} style={[styles.paneBox, slot.box]}>
                     <PaneLoading animation={animation} color={chrome.controlAccent} />
                   </View>
-                )) : <PaneLoading animation={animation} color={chrome.controlAccent} />}
+                )) : (
+                  // Centre a single M in the same frame as the Connection Screen, including the Key Row.
+                  <View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+                    bottom: -plan.clearance.bottom - (plan.keyRow && !chatShown ? KEY_ROW_HEIGHT : 0),
+                  }]}>
+                    <PaneLoading animation={animation} color={chrome.controlAccent} />
+                  </View>
+                )}
               </View>
             ) : null}
           </LoadingPass>
