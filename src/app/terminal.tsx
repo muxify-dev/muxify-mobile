@@ -14,6 +14,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import Animated, { SlideInDown, SlideInRight, useAnimatedStyle } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { StatusBar } from 'expo-status-bar';
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -57,7 +58,7 @@ import { coverOf } from '@/domain/cover';
 import { takesKeys } from '@/domain/typing';
 import { useTerminalStatus } from '@/hooks/use-terminal-status';
 import { noticesOf, troubleNotice } from '@/domain/screen-notice';
-import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard } from '@/domain/keyboard';
+import { DEFAULT_INTENT, intentFromComposer, keyboardPlan, openIntent, keyboardHandOver, surfaceKeyboard, type KeyboardTarget } from '@/domain/keyboard';
 import { useCardWrites } from '@/hooks/use-card-writes';
 import { usePaneSwipe, type PaneSwipe } from '@/hooks/use-pane-swipe';
 import { usePaneSwitchFlash } from '@/hooks/use-pane-switch-flash';
@@ -471,7 +472,8 @@ export default function TerminalScreen() {
     frozen: () => frozenView.current !== null,
   });
   // A Placeholder that slides in covers the old Pane, so that one stays until it is covered, also when tmux was faster.
-  const leavingPaneId = swipe.leaving ?? making.find((row) => row.slidesOver !== null)?.slidesOver ?? null;
+  const slidOverPaneId = making.find((row) => row.slidesOver !== null)?.slidesOver ?? null;
+  const leavingPaneId = swipe.leaving ?? slidOverPaneId;
 
   /**
    * Which Panes are on screen, and where.
@@ -484,8 +486,9 @@ export default function TerminalScreen() {
    * keyboard is kept off the row being typed on.
    *
    * A Pane Swipe has two for a moment: the Pane it is leaving, until that is
-   * off the screen, and the active one behind it. A new Pane has two in the
-   * same way while its Placeholder slides in over the old Pane.
+   * off the screen, and the active one behind it. While a Placeholder slides in
+   * there is only the Pane it covers: to mount the new Surface takes longer than
+   * a frame, and would stop the slide.
    */
   const slots = useMemo((): PaneSlot[] => {
     const panes = topology?.panes ?? [];
@@ -504,6 +507,8 @@ export default function TerminalScreen() {
         fillsWindow: true,
         swipe: part,
       });
+      const covered = panes.find((pane) => pane.id === slidOverPaneId);
+      if (covered) return [filling(covered, 'moves')];
       const leaving = panes.find((pane) => pane.id === leavingPaneId && pane.id !== active.id);
       return leaving ? [filling(active, 'waits'), filling(leaving, 'moves')] : [filling(active, 'moves')];
     }
@@ -515,7 +520,7 @@ export default function TerminalScreen() {
       const placed = { ...box, top: box.top - slide };
       return [{ pane, box: placed, rows: pane.height, fillsWindow: false, swipe: 'still' }];
     });
-  }, [topology, spansWindow, windowArea, slide, visibleGrid, leavingPaneId]);
+  }, [topology, spansWindow, windowArea, slide, visibleGrid, leavingPaneId, slidOverPaneId]);
 
   /** Whether anything on screen spans the Window, which sizing needs to know. */
   const spanning = slots.length === 0 || slots.some((slot) => slot.fillsWindow);
@@ -739,8 +744,10 @@ export default function TerminalScreen() {
 
   /** Each Pane's Surface, as the Pane view sees it. Kept here as well, because a key is pressed into it. */
   const surfaces = useRef(new Map<string, ScreenSurface>());
-  const targetKind = plan.target.kind;
-  const targetPaneId = plan.target.kind === 'pane' ? plan.target.paneId : null;
+  // To move the keyboard also takes longer than a frame, so it waits for the end of the slide, and then goes to the new Pane.
+  const keyboardTarget: KeyboardTarget = slidOverPaneId === null ? plan.target : { kind: 'elsewhere' };
+  const targetKind = keyboardTarget.kind;
+  const targetPaneId = keyboardTarget.kind === 'pane' ? keyboardTarget.paneId : null;
   const hasActiveSlot = activeSlot !== undefined;
   /** The slot of the Surface that last said it took the keyboard. It stays mounted until the next one takes it: see keyboardHandOver. */
   const [keyboardHolder, setKeyboardHolder] = useState<PaneSlot | null>(null);
@@ -1566,7 +1573,7 @@ export default function TerminalScreen() {
       slot={slot}
       painted={!moving && painted.has(slot.pane.id)}
       shortcutBar={plan.shortcutBar}
-      keyboard={surfaceKeyboard(plan.target, slot.pane.id)}
+      keyboard={surfaceKeyboard(keyboardTarget, slot.pane.id)}
       keyboardAsked={keyboardAsked}
       font={fontSize}
       ligatures={settings.ligatures}
@@ -1799,7 +1806,7 @@ export default function TerminalScreen() {
             <View style={styles.slidingPlaceholders} pointerEvents="box-none" testID="placeholders">
               {making.map((row) => (
                 // An Animated.View keeps the size it mounted with, so the slide is on a layer that the keyboard does not resize.
-                <Animated.View key={row.target} entering={slideOf(row.placeholder)?.duration(PLACEHOLDER_SLIDE_MS)} pointerEvents="box-none"
+                <Animated.View key={row.target} entering={slideOf(row)} pointerEvents="box-none"
                   style={[styles.paneBox, { left: 0, top: 0, width: screenSize.width, height: screenSize.height }]}>
                   <View style={makingBox} pointerEvents="box-none">{placeholderOf(row)}</View>
                 </Animated.View>
@@ -1950,9 +1957,12 @@ interface ScreenSurface extends PaneSurface {
 /* eslint-enable react-hooks/refs, react-hooks/set-state-in-effect, react-hooks/preserve-manual-memoization */
 
 /** The way a Placeholder that fills the Window comes in: a split from its own side, a New Window at once. */
-function slideOf(placeholder: Making['placeholder']): typeof SlideInRight | typeof SlideInDown | undefined {
+function slideOf({ placeholder, slid }: Making) {
   if (placeholder.kind !== 'pane') return undefined;
-  return placeholder.direction === 'right' ? SlideInRight : SlideInDown;
+  return (placeholder.direction === 'right' ? SlideInRight : SlideInDown).duration(PLACEHOLDER_SLIDE_MS).withCallback(() => {
+    'worklet';
+    scheduleOnRN(slid);
+  });
 }
 
 /**
