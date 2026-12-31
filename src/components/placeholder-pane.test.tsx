@@ -5,7 +5,7 @@ import { PlaceholderPane } from './placeholder-pane';
 
 jest.mock('@/constants/theme', () => ({ Fonts: { mono: 'Menlo' } }));
 
-const status = { target: 'a', order: 1, progress: 'sending' as const, close: jest.fn(), retrying: false };
+const status = { target: 'a', order: 1, progress: 'sending' as const, close: jest.fn(), retrying: false, slidesOver: null, slid: jest.fn() };
 
 function Loading({ kind, typed = '', progress, reason }: {
   kind: 'pane' | 'window'; typed?: string; progress: 'waiting' | 'sending' | 'unknown' | 'failed'; reason?: string;

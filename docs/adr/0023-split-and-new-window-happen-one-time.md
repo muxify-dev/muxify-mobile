@@ -63,6 +63,11 @@ also records the new Pane next to the Op, in `@muxify-op-pane-<token>`, with
 compare of the Op reads a number. The read after the verb gets the Op, this
 Pane, and the Pane that is active now, in that order.
 
+With the Zoom preference on, the split has `-Z`, so the new Pane fills the
+Window in the same step. A zoom sent after the split showed the two halves for
+a moment, and stopped the slide of the new Pane. tmux below 3.2 refuses `-Z`
+here, so its split has none and the zoom comes after, as before.
+
 The read after a break takes the recorded Pane. The active Pane would be
 wrong then: the user can have moved since. A tmux below 3.2 has no guarded
 line and no break read, so it takes the active Pane right after the verb.

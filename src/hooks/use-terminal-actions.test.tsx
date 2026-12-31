@@ -16,7 +16,7 @@ import type { AttachHolder } from '@/tmux/attach-holder';
 import { sessionSwitch } from '@/tmux/session-switch';
 
 import { useRaisedNotices, type Raise } from './use-raised-notices';
-import { pasteInto, useTerminalActions } from './use-terminal-actions';
+import { pasteInto, PLACEHOLDER_SLIDE_LIMIT_MS, useTerminalActions } from './use-terminal-actions';
 
 jest.mock('@/tmux/ssh-connection', () => ({ appConnections: () => ({}) }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
@@ -33,7 +33,7 @@ const mockPalette = CHROME;
 function fakeAttach() {
   const live = {
     sessionName: 'work', sessionId: '$1' as string | null, topic: { id: 'login', view: { kind: 'shown', topic: { sessions: [{ id: '$1', name: 'work' }] } } },
-    active: '%1', panes: ['%1', '%2'], typing: 'open', waitFor: 'switching',
+    active: '%1', panes: ['%1', '%2'], typing: 'open', waitFor: 'switching', zoomed: false,
   };
   const attach = {
     live,
@@ -43,6 +43,7 @@ function fakeAttach() {
       sessionName: live.sessionName,
       sessionId: live.sessionId,
       topic: live.topic,
+      zoomed: live.zoomed,
       typing: { kind: live.typing, for: live.waitFor },
       topology: {
         panes: live.panes.map((id) => ({ id })),
@@ -134,6 +135,39 @@ describe('the Placeholder of a verb that tmux has not answered', () => {
     await fireEvent.press(screen.getByLabelText('Close'));
     expect(actions.making).toEqual([]);
     expect(screen.queryByText('Could not split the Pane')).toBeNull();
+  });
+
+  it('slides over the old Pane to its end with Zoom on, also when tmux answers first', async () => {
+    const tmux = held();
+    attach.live.zoomed = true;
+    await act(() => actions.runVerb('split-right'));
+    expect(actions.making[0].slidesOver).toBe('%1');
+
+    await tmux.answer(0, { kind: 'made', paneId: '%3' });
+    expect(actions.making[0].slidesOver).toBe('%1');
+    await act(() => actions.making[0].slid());
+    expect(actions.making).toEqual([]);
+  });
+
+  it('goes also when the slide never says that it ended', async () => {
+    const tmux = held();
+    attach.live.zoomed = true;
+    await act(() => actions.runVerb('split-right'));
+    await tmux.answer(0, { kind: 'made', paneId: '%3' });
+    await act(() => layerClock.advance(PLACEHOLDER_SLIDE_LIMIT_MS - 1));
+    expect(actions.making[0].slidesOver).toBe('%1');
+    await act(() => layerClock.advance(1));
+    expect(actions.making).toEqual([]);
+  });
+
+  it('waits at rest for a tmux that is slower than the slide', async () => {
+    const tmux = held();
+    attach.live.zoomed = true;
+    await act(() => actions.runVerb('split-down'));
+    await act(() => actions.making[0].slid());
+    expect(actions.making.map((each) => each.slidesOver)).toEqual([null]);
+    await tmux.answer(0, { kind: 'made', paneId: '%3' });
+    expect(actions.making).toEqual([]);
   });
 
   it('shows a Window Placeholder for New Window', async () => {

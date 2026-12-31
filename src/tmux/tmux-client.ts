@@ -615,14 +615,14 @@ export class TmuxClient {
 
   /**
    * Runs a split or a New Window and answers with the Session's Op, which
-   * says whether it ran, and the Pane it made. Rejects only when the
-   * Connection ends.
+   * says whether it ran, and the Pane it made. `zoomed` keeps the new Pane of
+   * a split on the whole Window. Rejects only when the Connection ends.
    */
-  async runVerb(sent: SentVerb, token: OutboxToken): Promise<VerbAnswer> {
+  async runVerb(sent: SentVerb, token: OutboxToken, zoomed: boolean): Promise<VerbAnswer> {
     const { guarded } = await this.host();
     const options = verbOptions(token);
     return verbAnswerOf(
-      await this.runner.runChain(verbCommands(sent.session, sent.verb, sent.op, options, guarded && sent.guarded)),
+      await this.runner.runChain(verbCommands(sent.session, sent.verb, sent.op, options, guarded && sent.guarded, zoomed)),
       sessionOpCommand(sent.session, options),
     );
   }
