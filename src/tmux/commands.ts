@@ -24,7 +24,7 @@ import { createPaneSize } from '@/tmux/native-control';
 import type { PaneMark, Seq } from '@/outbox/key-lane';
 import type { RenderedPress } from './key-press';
 import { tmuxAtLeast } from './tmux-version';
-import type { Op, Verb } from '@/outbox/verb-lane';
+import type { Op, SplitHow, Verb } from '@/outbox/verb-lane';
 
 /** One tmux command: the verb and its arguments, unquoted. */
 export type TmuxArgv = string[];
@@ -339,6 +339,11 @@ export function selectPaneCommand(
   paneIndex: number,
 ): TmuxArgv {
   return ['select-pane', '-Z', '-t', `${sessionName}:${windowIndex}.${paneIndex}`];
+}
+
+/** The same for a Pane that has only its id. */
+export function selectPaneIdCommand(paneId: string): TmuxArgv {
+  return ['select-pane', '-Z', '-t', paneId];
 }
 
 export type PaneDirection = 'left' | 'down' | 'up' | 'right';
@@ -790,21 +795,21 @@ export function zoomPaneCommand(sessionName: string): TmuxArgv {
 }
 
 /**
- * Splits the current Pane, beside it or below it. Aimed with a trailing colon
- * — see currentPaneTarget — or it splits the first Pane rather than the one
- * the user is looking at.
+ * Splits `pane`, or the current one, beside it or below it. The current one is
+ * aimed with a trailing colon — see currentPaneTarget — or it splits the first
+ * Pane rather than the one the user is looking at.
  *
  * `zoomed` zooms the new Pane in the same step, so the phone never draws the
  * split that a later zoom would hide. tmux below 3.2 has no `-Z` here and
  * refuses the whole split.
  */
-export function splitWindowCommand(sessionName: string, direction: 'right' | 'down', zoomed: boolean): TmuxArgv {
+export function splitWindowCommand(sessionName: string, direction: 'right' | 'down', { zoomed, pane }: SplitHow): TmuxArgv {
   return [
     'split-window',
     direction === 'right' ? '-h' : '-v',
     ...(zoomed ? ['-Z'] : []),
     '-t',
-    currentPaneTarget(sessionName),
+    pane ?? currentPaneTarget(sessionName),
   ];
 }
 
@@ -869,10 +874,10 @@ export function parseSessionOp(
  * only on a guarded line, for the same limit.
  */
 export function verbCommands(
-  sessionName: string, verb: Verb, op: Op, options: VerbOptions, guarded: boolean, zoomed: boolean,
+  sessionName: string, verb: Verb, op: Op, options: VerbOptions, guarded: boolean, how: SplitHow,
 ): TmuxArgv[] {
   const target = currentPaneTarget(sessionName);
-  const run = verb.kind === 'split' ? splitWindowCommand(sessionName, verb.direction, guarded && zoomed) : newWindowCommand(sessionName);
+  const run = verb.kind === 'split' ? splitWindowCommand(sessionName, verb.direction, { ...how, zoomed: guarded && how.zoomed }) : newWindowCommand(sessionName);
   const record = ['set-option', '-t', target, options.op, String(op)];
   const recordPane = ['set-option', '-F', '-t', target, options.pane, '#{pane_id}'];
   const readOp = sessionOpCommand(sessionName, options).argv;

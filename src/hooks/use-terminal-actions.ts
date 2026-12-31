@@ -8,7 +8,7 @@ import type { Placeholder } from '@/domain/pending-action';
 import { takesKeys } from '@/domain/typing';
 import { systemClock } from '@/lib/clock';
 import type { VerbFate, VerbProgress, VerbWatch } from '@/outbox/verb-lane';
-import type { Attach, Paste } from '@/tmux/attach';
+import type { Attach, OnFate, Paste } from '@/tmux/attach';
 import type { AttachHolder } from '@/tmux/attach-holder';
 import { sessionSwitch } from '@/tmux/session-switch';
 import { lastTopic } from '@/topics/topic-detail';
@@ -25,17 +25,17 @@ const MENU_VERBS = {
   'split-right': {
     onPane: true,
     placeholder: (session: string): Making['placeholder'] => ({ kind: 'pane', session, direction: 'right' }),
-    run: (on: Attach, onFate: (fate: VerbFate) => void, watch: VerbWatch) => on.split('right', onFate, watch),
+    run: (on: Attach, onFate: OnFate, watch: VerbWatch) => on.split('right', onFate, watch),
   },
   'split-down': {
     onPane: true,
     placeholder: (session: string): Making['placeholder'] => ({ kind: 'pane', session, direction: 'down' }),
-    run: (on: Attach, onFate: (fate: VerbFate) => void, watch: VerbWatch) => on.split('down', onFate, watch),
+    run: (on: Attach, onFate: OnFate, watch: VerbWatch) => on.split('down', onFate, watch),
   },
   'new-window': {
     onPane: false,
     placeholder: (session: string): Making['placeholder'] => ({ kind: 'window', session }),
-    run: (on: Attach, onFate: (fate: VerbFate) => void, watch: VerbWatch) => on.newWindow(onFate, watch),
+    run: (on: Attach, onFate: OnFate, watch: VerbWatch) => on.newWindow(onFate, watch),
   },
 } as const;
 
@@ -56,6 +56,8 @@ export interface Making {
   close: () => void;
   retrying: boolean;
   placeholder: Extract<Placeholder, { kind: 'pane' | 'window' }>;
+  /** What the Attach calls this tap, from when it took it. See `frontMake`. */
+  tap?: number;
   /** The Pane that the Placeholder slides in over, until the slide ends. tmux can make the new Pane first, and that one must not show behind it. */
   slidesOver: string | null;
   /** The slide ended. It starts some frames after the tap, so only the animation knows when. */
@@ -146,6 +148,7 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
       const since = systemClock.now();
       if (sliding) systemClock.after(PLACEHOLDER_SLIDE_LIMIT_MS, slid);
       let retryable = true;
+      let wentBack = false;
       void api.startAndReport(target, async (here) => {
         try {
           aimAt(holder, aim);
@@ -157,8 +160,12 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
         // The next automatic try can be later than the new tap's deadline.
         if (retrying && typing.kind === 'waiting' && typing.for === 'reconnecting') attach.reconnect();
         const fate = await new Promise<VerbFate>((resolve, reject) => {
-          run(attach, resolve, {
+          run(attach, (end, behind) => {
+            wentBack = behind === true;
+            resolve(end);
+          }, {
             signal: controller.signal,
+            tapped: (tap) => update({ tap }),
             show: (progress) => {
               if (progress === 'sending') sent = true;
               update({ progress });
@@ -182,6 +189,15 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
             controller.abort();
             go(true);
           };
+          // The user went back to another Pane, so the reason comes to them there.
+          if (wentBack) {
+            remove();
+            raise.fail({
+              title: slot.kind === 'pane' ? 'Could not split the Pane' : 'Could not open the Window',
+              reason: end.reason, tryAgain: retryable ? () => go(false) : undefined,
+            });
+            return;
+          }
           sent = false;
           update({ progress: 'failed', reason: end.reason, retry: retryable ? retry : undefined });
         };
@@ -192,7 +208,7 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
       });
     };
     go(false);
-  }, [attach, holder, api]);
+  }, [attach, holder, api, raise]);
 
   /**
    * Paste Path from the Go to sheet: the path goes into the active Pane, and

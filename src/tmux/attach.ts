@@ -20,7 +20,7 @@ import type { EntryState, SayDoor } from '@/outbox/entry';
 import { outboxOf, type PaneInput } from '@/outbox/outbox';
 import { parseSaid } from '@/ssh/host-say';
 import type { RequestId } from '@/topics/request';
-import { NO_HOLDS, stepHold, typedForNewOf, type HoldEffect, type HoldEvent } from './make-hold';
+import { NO_MAKES, stepMakes, typedForNewOf, type MakeEffect, type MakeEvent } from './make-hold';
 import { paneToward, type HeldPick } from './held-pick';
 import { describeVerb, type Verb, type VerbFate, type VerbWatch } from '@/outbox/verb-lane';
 
@@ -241,6 +241,12 @@ export interface AttachState {
    * answered, oldest tap first, as the Placeholder of its Pane shows it.
    */
   typedForNew: readonly string[];
+  /** The tap whose loading Pane is in front and takes the keys, or null when a real Pane is in front. */
+  frontMake: number | null;
+  /** Whether a real Pane stays in front while taps wait. */
+  staysOnPane: boolean;
+  /** Whether a swipe ahead from what is in front goes to a loading Pane. */
+  makeAhead: boolean;
   /**
    * The row of the active Pane the keyboard must not cover, or null before it
    * has been read. The cursor's, or the last row of a full-screen program.
@@ -274,6 +280,9 @@ const INPUT_TTL_MS = 30_000;
 
 /** What the Key Row's ⌘v delivers: the clipboard's text, or its image as a staged file. */
 export type Paste = { kind: 'text'; text: string } | { kind: 'image'; file: AttachmentFile };
+
+/** How a split or New Window ended. `behind`: its loading Pane was not in front. */
+export type OnFate = (fate: VerbFate, behind?: true) => void;
 
 export interface Attach {
   readonly hostId: string;
@@ -321,6 +330,13 @@ export interface Attach {
    * Only 'now' moves the Pane. A swipe springs back for every other answer.
    */
   selectPane(paneId: string, afterWait?: () => void): ActAnswer | 'nothing';
+  /**
+   * Moves over the loading Panes: `back` towards the Pane that was split,
+   * `ahead` to the next loading Pane. False when there is none that way.
+   */
+  swipeMake(to: 'back' | 'ahead'): boolean;
+  /** Brings the loading Pane of a tap to the front. */
+  showMake(tap: number): void;
   /** The Pane beside the active one. tmux finds it, and wraps at the edge. */
   selectPaneToward(direction: PaneDirection): void;
   /**
@@ -329,8 +345,8 @@ export interface Attach {
    * also when that is later, and says `dropped` for a verb that the Attach
    * closed on.
    */
-  split(direction: 'right' | 'down', onFate?: (fate: VerbFate) => void, watch?: VerbWatch): Promise<void>;
-  newWindow(onFate?: (fate: VerbFate) => void, watch?: VerbWatch): Promise<void>;
+  split(direction: 'right' | 'down', onFate?: OnFate, watch?: VerbWatch): Promise<void>;
+  newWindow(onFate?: OnFate, watch?: VerbWatch): Promise<void>;
   /** The user raised or dismissed the keyboard: the Keyboard key, a tap on the Pane. */
   setKeyboard(intent: KeyboardIntent): void;
   /**
@@ -669,6 +685,9 @@ export function openAttach(options: AttachOptions): Attach {
     scrolled: null,
     mouseTracking: false,
     typedForNew: [],
+    frontMake: null,
+    staysOnPane: false,
+    makeAhead: false,
     rowInSight: null,
     alternate: false,
     input: [],
@@ -688,7 +707,11 @@ export function openAttach(options: AttachOptions): Attach {
     say: speakingAs(log, 'outbox'),
     sayVerb: speakingAs(log, 'verbs'),
     onRefused: raiseTrouble,
-    zoomed: () => state.zoomed,
+    split: () => {
+      const from = makes.holds.find((hold) => hold.kind === 'open')?.from;
+      // The Pane the user split, which need not be the active one now. In another Window the Session's active Pane is all there is.
+      return { zoomed: state.zoomed, pane: state.topology.panes.some((pane) => pane.id === from) ? from : undefined };
+    },
   });
 
   /**
@@ -696,20 +719,47 @@ export function openAttach(options: AttachOptions): Attach {
    * See make-hold.ts. Beside the Outbox because it ends in one, and beside the
    * Verb guard because that is what ends it.
    */
-  let holds = NO_HOLDS;
+  let makes = NO_MAKES;
   let taps = 0;
   /** What to tell about a verb that made a Pane the Topology does not list yet, so the Placeholder goes in the frame that the Pane comes. */
   const madeButUnlisted = new Map<string, () => void>();
 
-  function holding(event: HoldEvent): void {
-    const next = stepHold(holds, event);
-    holds = next.holds;
-    const typedForNew = typedForNewOf(holds);
-    if (typedForNew.join('\0') !== state.typedForNew.join('\0') || typedForNew.length !== state.typedForNew.length) change({ typedForNew });
+  function holding(event: MakeEvent): void {
+    const next = stepMakes(makes, event);
+    makes = next.makes;
+    const typedForNew = typedForNewOf(makes.holds);
+    const makeAhead = canLookAhead();
+    if (typedForNew.join('\0') !== state.typedForNew.join('\0') || typedForNew.length !== state.typedForNew.length ||
+      makes.front !== state.frontMake || makeAhead !== state.makeAhead || (makes.stay !== null) !== state.staysOnPane) {
+      change({ typedForNew, frontMake: makes.front, makeAhead, staysOnPane: makes.stay !== null });
+    }
     for (const effect of next.effects) runHold(effect);
   }
 
-  function runHold(effect: HoldEffect): void {
+  function canLookAhead(): boolean {
+    const active = state.topology.activePane?.id;
+    return active !== undefined && stepMakes(makes, { kind: 'swiped', to: 'ahead', active }).makes !== makes;
+  }
+
+  /**
+   * tmux made a Pane and went to it, and the user looks at another. The
+   * command goes out in the same turn as tmux's answer, before any read of the
+   * Topology that follows, so no read shows the new Pane as the active one.
+   */
+  function stayOn(paneId: string): void {
+    if (!client || !state.topology.panes.some((pane) => pane.id === paneId)) return;
+    const mine = generation;
+    say(`staying on ${paneId}`);
+    expectFocus({ kind: 'window-pane-changed', window: state.topology.activeWindow?.id ?? '', pane: paneId });
+    client.selectPaneId(paneId).catch((error: unknown) => {
+      if (stale(mine)) return;
+      raiseTrouble(describeError(error));
+      background(mine, async () => { await topology?.refresh(); });
+    });
+  }
+
+  function runHold(effect: MakeEffect): void {
+    if (effect.kind === 'stay') return stayOn(effect.paneId);
     if (effect.kind === 'send') {
       say(`${effect.keys.length} keys typed while the Pane was made go to ${effect.paneId}`);
       const lane = lanes.keys(effect.paneId);
@@ -861,12 +911,12 @@ export function openAttach(options: AttachOptions): Attach {
   /**
    * Where the keys typed for the Pane in use go.
    *
-   * While a split or New Window is being made, into its make hold: they are
-   * for the Pane that does not exist yet. Otherwise to `addressed`, a Pane
-   * that the caller names.
+   * While a loading Pane is in front, into its make hold: they are for the
+   * Pane that does not exist yet. Otherwise to `addressed`, a Pane that the
+   * caller names.
    */
   function typedKey(key: Key, addressed: string): void {
-    if (holds.length > 0) holding({ kind: 'typed', key, at: clock.now() });
+    if (makes.front !== null) holding({ kind: 'typed', key, at: clock.now() });
     else replay(lanes.keys(addressed), key);
   }
 
@@ -1611,6 +1661,13 @@ export function openAttach(options: AttachOptions): Attach {
       topology.subscribe((next) => {
         if (stale(mine)) return;
         if (detached && state.keyChanged) return;
+        // A Pane that came while the user stays on another is not where the user looks, whatever tmux says.
+        const { stay } = makes;
+        const came = next.activePane && !state.topology.panes.some((pane) => pane.id === next.activePane?.id);
+        if (stay !== null && came && next.panes.some((pane) => pane.id === stay)) {
+          topology?.activate(stay);
+          return;
+        }
         pruneViews(next);
         keepZoom(next);
         if (next.panes.some((pane) => !coloured.has(pane.id))) reportColours();
@@ -1939,6 +1996,7 @@ export function openAttach(options: AttachOptions): Attach {
     const pane = state.topology.panes.find((each) => each.id === id);
     const window = state.topology.activeWindow;
     if (!window || !pane || pane.active) {
+      if (pane) holding({ kind: 'picked', paneId: id });
       cancelPick();
       return 'nothing';
     }
@@ -1991,6 +2049,7 @@ export function openAttach(options: AttachOptions): Attach {
     const model = topology;
     const pane = state.topology.panes.find((each) => each.id === paneId);
     const windowIndex = state.topology.activeWindow?.index;
+    if (pane) holding({ kind: 'picked', paneId });
     if (!current || !model || !pane || windowIndex === undefined || pane.active) {
       say(
         `selecting Pane ${paneId} did nothing: ${
@@ -2055,7 +2114,7 @@ export function openAttach(options: AttachOptions): Attach {
     }
   }
 
-  async function runSessionVerb(verb: Verb, onFate?: (fate: VerbFate) => void, watch?: VerbWatch): Promise<void> {
+  async function runSessionVerb(verb: Verb, onFate?: OnFate, watch?: VerbWatch): Promise<void> {
     const answer = state.keyChanged ? 'host-key' : switchHolds() ? 'switching' : answerAct(verb.kind, state.typing);
     if (answer === 'host-key' || answer === 'switching') {
       onFate?.({ kind: 'dropped', reason: answer === 'host-key' ? 'the Host key changed' : 'the Session is changing' });
@@ -2068,16 +2127,21 @@ export function openAttach(options: AttachOptions): Attach {
     say(describeVerb(verb));
     const from = state.topology.activePane?.id;
     const tap = (taps += 1);
-    if (from !== undefined) holding({ kind: 'tapped', id: tap, from });
+    if (from !== undefined) {
+      holding({ kind: 'tapped', id: tap, from, verb: verb.kind });
+      watch?.tapped?.(tap);
+    }
     let heard = false;
-    const hear = (fate: VerbFate) => {
+    const hear = (fate: VerbFate, behind = false) => {
       if (heard) return;
       heard = true;
-      onFate?.(fate);
+      if (behind) onFate?.(fate, true);
+      else onFate?.(fate);
     };
     const session = answer === 'waits' ? lastSessionId ?? state.sessionName : currentSessionTarget();
     let returned = false;
     await lanes.runVerb(verb, session, (fate) => {
+      const behind = from !== undefined && makes.front !== tap;
       if (from !== undefined) {
         const listed = fate.kind === 'made' && state.topology.panes.some((pane) => pane.id === fate.paneId);
         holding({ kind: 'settled', id: tap, fate, listed });
@@ -2085,15 +2149,15 @@ export function openAttach(options: AttachOptions): Attach {
       if (fate.kind === 'made' && !state.topology.panes.some((pane) => pane.id === fate.paneId)) {
         madeButUnlisted.set(fate.paneId, () => {
           madeButUnlisted.delete(fate.paneId);
-          hear(fate);
+          hear(fate, behind);
         });
       } else {
-        hear(fate);
+        hear(fate, behind);
       }
       // A Pane the phone made takes the keyboard, when the verb ends as made,
       // which after a break is later than this call. A refused split leaves it where it was.
       if (fate.kind === 'made') {
-        attach.setKeyboard('up');
+        if (makes.stay === null) attach.setKeyboard('up');
         if (returned) background(generation, async () => {
           try { await settleAfterVerb(generation); }
           finally { madeButUnlisted.get(fate.paneId)?.(); }
@@ -2287,6 +2351,16 @@ export function openAttach(options: AttachOptions): Attach {
     },
 
     split: (direction, onFate, watch) => runSessionVerb({ kind: 'split', direction }, onFate, watch),
+    swipeMake(to): boolean {
+      const active = state.topology.activePane?.id;
+      if (active === undefined) return false;
+      const was = makes;
+      holding({ kind: 'swiped', to, active });
+      return makes !== was;
+    },
+
+    showMake: (id) => holding({ kind: 'pressed', id }),
+
     newWindow: (onFate, watch) => runSessionVerb({ kind: 'new-window' }, onFate, watch),
 
     setKeyboard(intent: KeyboardIntent): void {

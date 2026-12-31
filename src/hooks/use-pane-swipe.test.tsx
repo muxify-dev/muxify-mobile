@@ -22,6 +22,7 @@ function mount(panes: Pane[]) {
       panes,
       activePaneId: '%0',
       follows: panes.length > 1,
+      makeAhead: false,
       width: WIDTH,
       frozen: () => false,
     });

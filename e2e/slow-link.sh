@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: journey:slow-link
-# e2e proves: `src/app/terminal.tsx` `src/domain/inline-notice.ts` `src/components/placeholder-pane.tsx` `src/hooks/use-terminal-actions.ts` `src/domain/pending-action.ts` `src/tmux/make-hold.ts` `src/tmux/attach.ts` `src/outbox/verb-lane.ts` `src/outbox/say-lane.ts` `src/composer/*` `src/tmux/attach-context.tsx` `e2e/lib/adapter.sh` `e2e/slow-relay.py` `e2e/slow-launch.sh`
+# e2e proves: `src/app/terminal.tsx` `src/domain/inline-notice.ts` `src/components/placeholder-pane.tsx` `src/hooks/use-terminal-actions.ts` `src/domain/pending-action.ts` `src/tmux/make-hold.ts` `src/components/making-layer.tsx` `src/tmux/attach.ts` `src/outbox/verb-lane.ts` `src/outbox/say-lane.ts` `src/composer/*` `src/tmux/attach-context.tsx` `e2e/lib/adapter.sh` `e2e/slow-relay.py` `e2e/slow-launch.sh`
 #
 # What the screen does on a slowed link, against a sandboxed Muxify on this Mac
 # (e2e/sandbox.sh), with e2e/slow-relay.py holding each chunk between the app
@@ -16,6 +16,8 @@
 #    Placeholders and the header's "Splitting the Pane" are gone, and the key
 #    went to the new Pane and not the old one (D1). The Placeholder is in the
 #    place of the new Pane: the Window with Zoom on, the right half with it off.
+#    After a swipe back from the Placeholder, a key goes to the old Pane, and that
+#    Pane stays in front when tmux makes the new one.
 # 3  New Window from Options: a Placeholder Window shows at once, and goes when
 #    tmux has made the Window.
 #
@@ -234,6 +236,22 @@ wait_until 20 "the key in the newest Pane" bash -c "tmux list-panes -t '$WINDOW'
   || fail "the key typed meanwhile reached none of the new Panes"
 [ "$(pane_text "$OLD" | grep -c "$KEY")" = 0 ] || fail "the key typed meanwhile reached the old Pane"
 echo "     the Placeholders and the header's words went, and the key is in a new Pane"
+
+# Back to the old Pane while the new one loads: the keys are the old Pane's, and it stays when tmux makes the new one.
+on_host "tmux kill-pane -a -t '$WINDOW'; tmux send-keys -t '$WINDOW' C-l; tmux clear-history -t '$WINDOW'"
+wait_until 20 "one Pane" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 1 ]" || fail "go back: the other Panes stay"
+OLD=$(on_host "tmux display-message -p -t '$WINDOW' '#{pane_id}'")
+agent-device wait stable 500 "$(attach_ms 8)" >/dev/null 2>&1
+grip_slot_11 "${device[@]}"
+agent-device gesture pan 100 300 240 0 200 >/dev/null 2>&1
+[ "$(panes_in_window)" = 1 ] || fail "go back: tmux made the Pane before the swipe ended, so this proves nothing"
+agent-device press "$KEY_X" "$KEY_Y" >/dev/null 2>&1
+wait_until 60 "two Panes in tmux" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 2 ]" || fail "go back: tmux has $(panes_in_window) Panes, not 2"
+wait_until 20 "the key in the old Pane" bash -c "tmux capture-pane -p -t '$OLD' | grep -q '$KEY'" || fail "go back: the key did not reach the old Pane"
+wait_until 20 "the old Pane active and zoomed" bash -c "[ \"\$(tmux display-message -p -t '$WINDOW' '#{pane_id} #{window_zoomed_flag}')\" = '$OLD 1' ]" \
+  || fail "go back: the Window is at $(on_host "tmux display-message -p -t '$WINDOW' '#{pane_id} #{window_zoomed_flag}'"), not $OLD 1"
+wait_until 20 "no Placeholder Pane" shown_is "placeholder-pane" 0 || fail "go back: the Placeholder stays"
+echo "     after a swipe back the old Pane took the key and stayed in front"
 
 # Zoom off: the new Pane loads in the right half, where tmux puts it.
 no_layout_map && fail "no Layout map for four Panes, so it cannot say when the app knows of one"

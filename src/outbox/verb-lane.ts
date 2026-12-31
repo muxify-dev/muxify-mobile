@@ -91,6 +91,16 @@ export type VerbProgress = 'waiting' | 'sending' | 'unknown';
 export interface VerbWatch {
   signal: AbortSignal;
   show(progress: VerbProgress): void;
+  /** The number that the Attach gives the tap, for `frontMake`. */
+  tapped?(tap: number): void;
+}
+
+/** What a split needs besides its Verb, read when it is sent. */
+export interface SplitHow {
+  /** The new Pane takes the whole Window. */
+  zoomed: boolean;
+  /** The Pane to split. Absent: the active one. */
+  pane?: string;
 }
 
 export type GuardEffect =

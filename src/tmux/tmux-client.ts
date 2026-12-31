@@ -27,6 +27,7 @@ import {
   reportPaneColoursCommands,
   resizeClientCommand,
   selectPaneCommand,
+  selectPaneIdCommand,
   selectPaneTowardCommand,
   selectWindowCommand,
   stagePasteCommands,
@@ -47,7 +48,7 @@ import { keyNamingFor, renderPress, type KeyNaming } from './key-press';
 import { paneNumber, parseWindowLayout, type PaneRect } from './layout';
 import { selectionRows, type SelectionRow } from './selection-rows';
 import { TmuxError } from './tmux-error';
-import type { SentVerb, VerbAnswer, VerbServer } from '@/outbox/verb-lane';
+import type { SentVerb, SplitHow, VerbAnswer, VerbServer } from '@/outbox/verb-lane';
 
 export { TmuxError };
 
@@ -302,6 +303,11 @@ export class TmuxClient {
   /** Moves the Client to another Pane. */
   async selectPane(sessionName: string, windowIndex: number, paneIndex: number): Promise<void> {
     await this.mustRun('select Pane', selectPaneCommand(sessionName, windowIndex, paneIndex));
+  }
+
+  /** Selects a Pane by its id, which stays right when a split moves the indexes. */
+  async selectPaneId(paneId: string): Promise<void> {
+    await this.mustRun('select Pane', selectPaneIdCommand(paneId));
   }
 
   /** Moves the Client to the Pane beside the current one. */
@@ -615,14 +621,14 @@ export class TmuxClient {
 
   /**
    * Runs a split or a New Window and answers with the Session's Op, which
-   * says whether it ran, and the Pane it made. `zoomed` keeps the new Pane of
-   * a split on the whole Window. Rejects only when the Connection ends.
+   * says whether it ran, and the Pane it made. `how` is
+   * for a split. Rejects only when the Connection ends.
    */
-  async runVerb(sent: SentVerb, token: OutboxToken, zoomed: boolean): Promise<VerbAnswer> {
+  async runVerb(sent: SentVerb, token: OutboxToken, how: SplitHow): Promise<VerbAnswer> {
     const { guarded } = await this.host();
     const options = verbOptions(token);
     return verbAnswerOf(
-      await this.runner.runChain(verbCommands(sent.session, sent.verb, sent.op, options, guarded && sent.guarded, zoomed)),
+      await this.runner.runChain(verbCommands(sent.session, sent.verb, sent.op, options, guarded && sent.guarded, how)),
       sessionOpCommand(sent.session, options),
     );
   }
