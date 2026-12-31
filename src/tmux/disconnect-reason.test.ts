@@ -50,6 +50,17 @@ describe('what tmux said', () => {
     );
   });
 
+  it('reports the end of the Session when the tmux socket is missing', () => {
+    const detail = 'error connecting to /tmp/tmux-501/default (No such file or directory)';
+    expect(reasonForAttachFailure(new TmuxError('attach failed', detail)).kind).toBe('session-ended');
+    expect(reasonForClosure('exit', detail).kind).toBe('session-ended');
+  });
+
+  it('reports a missing executable when the shell cannot find the configured path', () => {
+    const detail = 'sh: /opt/bin/tmux: No such file or directory';
+    expect(reasonForAttachFailure(new TmuxError('attach failed', detail)).kind).toBe('tmux-unavailable');
+  });
+
   it('reads a Host with nothing to attach to the same way', () => {
     expect(reasonForAttachFailure(new TmuxError('no sessions')).kind).toBe('session-ended');
   });
