@@ -125,6 +125,12 @@ near = lambda a, b: abs(a - b) <= 2
 ok = near(new['x'], left) and near(new['x'] + new['width'], area['x'] + area['width']) and near(new['y'], area['y'])
 sys.exit(None if ok else f'the Placeholder Pane is at {new}, and the area is {area}')"
 }
+# The app knows of one Pane: it has a Layout map only for more. On a slow link that is later than tmux.
+no_layout_map() {
+  agent-device snapshot --json 2>/dev/null | python3 -c "
+import json, sys
+sys.exit(1 if any(n.get('identifier') == 'layout-map' for n in json.load(sys.stdin)['data']['nodes']) else 0)"
+}
 exists_label() { agent-device is exists "label=\"$1\"" >/dev/null 2>&1; }
 keyboard_up() { [ -n "$(frame_of return)" ]; }
 
@@ -230,8 +236,10 @@ wait_until 20 "the key in the newest Pane" bash -c "tmux list-panes -t '$WINDOW'
 echo "     the Placeholders and the header's words went, and the key is in a new Pane"
 
 # Zoom off: the new Pane loads in the right half, where tmux puts it.
+no_layout_map && fail "no Layout map for four Panes, so it cannot say when the app knows of one"
 on_host "tmux kill-pane -a -t '$WINDOW'"
 wait_until 20 "one Pane" bash -c "[ \"\$(tmux list-panes -t '$WINDOW' | wc -l | tr -d ' ')\" = 1 ]" || fail "the other Panes stay"
+wait_until 20 "one Pane in the app" no_layout_map || fail "the app still shows the other Panes"
 agent-device press 'label="Options"' >/dev/null 2>&1 || fail "no Options menu"
 agent-device wait 'role=button label="Unzoom Pane"' 8000 >/dev/null || fail "no Unzoom Pane in Options"
 agent-device press 'role=button label="Unzoom Pane"' >/dev/null 2>&1
