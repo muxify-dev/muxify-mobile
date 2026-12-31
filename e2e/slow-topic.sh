@@ -105,6 +105,10 @@ for delay in 3000 6000; do
   stage down "Dev Host does not answer. Trying again." 15000 18000
   stage needs "Still no answer. Check that Dev Host is on and that this phone is online." 50000 60000
   ad wait 'label="Try now"' 3000 >/dev/null || fail "missing Try now"
+  ad press 'role=button label="Try now"' >/dev/null || fail "cannot retry"
+  capture retry
+  sleep 8
+  capture still
   link_fault off terminal.stops || fail "no tmux reply"
   link_fault off connection.slow || fail "no recovery"
   ad wait absent 'id="switch-loading"' 30000 >/dev/null || fail "switch did not finish"
