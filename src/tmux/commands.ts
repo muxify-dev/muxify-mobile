@@ -793,11 +793,16 @@ export function zoomPaneCommand(sessionName: string): TmuxArgv {
  * Splits the current Pane, beside it or below it. Aimed with a trailing colon
  * — see currentPaneTarget — or it splits the first Pane rather than the one
  * the user is looking at.
+ *
+ * `zoomed` zooms the new Pane in the same step, so the phone never draws the
+ * split that a later zoom would hide. tmux below 3.2 has no `-Z` here and
+ * refuses the whole split.
  */
-export function splitWindowCommand(sessionName: string, direction: 'right' | 'down'): TmuxArgv {
+export function splitWindowCommand(sessionName: string, direction: 'right' | 'down', zoomed: boolean): TmuxArgv {
   return [
     'split-window',
     direction === 'right' ? '-h' : '-v',
+    ...(zoomed ? ['-Z'] : []),
     '-t',
     currentPaneTarget(sessionName),
   ];
@@ -860,11 +865,14 @@ export function parseSessionOp(
  * `guarded`, tmux runs nothing when the Session already has this Op: a line
  * of a lost Connection ran it, and this one is the copy. Only a guarded line
  * records the Pane: it is the only line that a read after a break can
- * judge, and a tmux below 3.2 never asks for that read.
+ * judge, and a tmux below 3.2 never asks for that read. A split is `zoomed`
+ * only on a guarded line, for the same limit.
  */
-export function verbCommands(sessionName: string, verb: Verb, op: Op, options: VerbOptions, guarded: boolean): TmuxArgv[] {
+export function verbCommands(
+  sessionName: string, verb: Verb, op: Op, options: VerbOptions, guarded: boolean, zoomed: boolean,
+): TmuxArgv[] {
   const target = currentPaneTarget(sessionName);
-  const run = verb.kind === 'split' ? splitWindowCommand(sessionName, verb.direction) : newWindowCommand(sessionName);
+  const run = verb.kind === 'split' ? splitWindowCommand(sessionName, verb.direction, guarded && zoomed) : newWindowCommand(sessionName);
   const record = ['set-option', '-t', target, options.op, String(op)];
   const recordPane = ['set-option', '-F', '-t', target, options.pane, '#{pane_id}'];
   const readOp = sessionOpCommand(sessionName, options).argv;

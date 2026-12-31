@@ -539,6 +539,26 @@ describe('the Attach, against a real tmux', () => {
     await attach.close();
   }, 30000);
 
+  it.each(['right', 'down'] as const)('never shows the split of a zoomed Window when the phone splits %s', async (direction) => {
+    tmux(['kill-pane', '-a', '-t', `${SESSION}:`]);
+    const { attach } = attachTo();
+    await reaches(attach, 'connected');
+    await wait(500);
+    const seen: boolean[] = [];
+    const stop = attach.subscribe(({ topology }) => {
+      if (topology.panes.length > 1) seen.push(topology.activeWindow?.zoomed === true);
+    });
+
+    await attach.split(direction);
+    await wait(1000);
+    stop();
+
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(false);
+
+    await attach.close();
+  }, 30000);
+
   it('leaves a Window unzoomed on the tmux side as it was put', async () => {
     tmux(['kill-pane', '-a', '-t', `${SESSION}:`]);
     tmux(['split-window', '-t', `${SESSION}:`]);

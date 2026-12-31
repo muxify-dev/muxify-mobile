@@ -11,9 +11,9 @@ import { useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useR
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View, type ViewInstance } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { SlideInDown, SlideInRight, useAnimatedStyle } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -66,7 +66,7 @@ import { usePendingMessages } from '@/hooks/use-pending-messages';
 import { useSendOff } from '@/hooks/use-send-off';
 import { useLeftWriteNotices } from '@/hooks/left-writes';
 import { useRaisedNotices } from '@/hooks/use-raised-notices';
-import { pasteInto, useTerminalActions } from '@/hooks/use-terminal-actions';
+import { pasteInto, PLACEHOLDER_SLIDE_MS, useTerminalActions, type Making } from '@/hooks/use-terminal-actions';
 import { useStop } from '@/hooks/use-stop';
 import { fontSizeInForce } from '@/settings/settings';
 import { useSettings } from '@/settings/settings-context';
@@ -220,6 +220,7 @@ export default function TerminalScreen() {
   const launching = useLaunchDeadline(routeSession.launchUntil, !!state?.paintedOnce, hostId, opening);
   // The Events and Notes that this screen's own actions raise: a paste, a split, a copy.
   const { raise, notices: raisedNotices } = useRaisedNotices('terminal-action');
+  const { disconnect, runVerb, pastePath, making } = useTerminalActions({ attach, holder, goHome, raise });
   // The ends of writes whose sheet you closed (D2 B).
   const leftWrites = useLeftWriteNotices();
 
@@ -469,7 +470,8 @@ export default function TerminalScreen() {
     // split, which are not under the Selection Layer.
     frozen: () => frozenView.current !== null,
   });
-  const leavingPaneId = swipe.leaving;
+  // A Placeholder that slides in covers the old Pane, so that one stays until it is covered, also when tmux was faster.
+  const leavingPaneId = swipe.leaving ?? making.find((row) => row.slidesOver !== null)?.slidesOver ?? null;
 
   /**
    * Which Panes are on screen, and where.
@@ -482,7 +484,8 @@ export default function TerminalScreen() {
    * keyboard is kept off the row being typed on.
    *
    * A Pane Swipe has two for a moment: the Pane it is leaving, until that is
-   * off the screen, and the active one behind it.
+   * off the screen, and the active one behind it. A new Pane has two in the
+   * same way while its Placeholder slides in over the old Pane.
    */
   const slots = useMemo((): PaneSlot[] => {
     const panes = topology?.panes ?? [];
@@ -1116,19 +1119,31 @@ export default function TerminalScreen() {
   const topicWrites = useCardWrites(hostId ?? '');
   const settling = state?.topic ? topicWrites.writing(cardKey({ kind: 'topic', id: state.topic.id })) : false;
 
-  const { disconnect, runVerb, pastePath, making } = useTerminalActions({ attach, holder, goHome, raise });
   /**
    * Where the Placeholders go: the place that the new Pane takes. A New Window
    * fills the Window, and so does a new Pane when the Zoom preference zooms it.
+   * Such a new Pane slides in over the old one, from the side of the split.
    */
   const oldest = making[0]?.placeholder;
   /** One picture for the taps that wait together. */
   const makingAnimation = usePaneLoading(making.length > 0);
-  const makingBox = placeholderBox(
-    containerSize,
-    !activeSlot || state?.zoomed || oldest?.kind !== 'pane' || making.some(({ placeholder }) => placeholder.kind === 'window')
-      ? null : { pane: activeSlot.box, direction: oldest.direction },
-    making.length,
+  const splitHalf = !activeSlot || state?.zoomed || oldest?.kind !== 'pane' || making.some(({ placeholder }) => placeholder.kind === 'window')
+    ? null : { pane: activeSlot.box, direction: oldest.direction };
+  const makingBox = placeholderBox(containerSize, splitHalf, splitHalf ? making.length : 1);
+  const screenSize = useWindowDimensions();
+  // The open taps are the newest ones: a tap that tmux answered waits only for the Topology to list its Pane.
+  const placeholderOf = (row: (typeof making)[number]) => (
+    <PlaceholderPane
+      key={row.target}
+      placeholder={row.placeholder}
+      background={terminal.background}
+      status={row}
+      typed={row.progress === 'failed' ? '' : state?.typedForNew[activeMakes.indexOf(row) - (activeMakes.length - state.typedForNew.length)] ?? ''}
+      foreground={terminal.foreground}
+      dim={terminal.dim}
+      animation={makingAnimation}
+      accent={chrome.controlAccent}
+    />
   );
   /** The Splits: the Panes sheet's bottom bar. The sheet closes at the tap, and the Placeholder shows what tmux has not answered. */
   const runSheetAction = useCallback(
@@ -1775,21 +1790,19 @@ export default function TerminalScreen() {
           ) : null}
 
           {/* A split or New Window that tmux has not answered shows its Placeholder in the frame of the tap (D1). */}
-          {making.length > 0 ? (
+          {making.length > 0 && splitHalf ? (
             <View style={[styles.makingBox, makingBox]} pointerEvents="box-none" testID="placeholders">
-              {/* The open taps are the newest ones: a tap that tmux answered waits only for the Topology to list its Pane. */}
+              {making.map(placeholderOf)}
+            </View>
+          ) : null}
+          {making.length > 0 && !splitHalf ? (
+            <View style={styles.slidingPlaceholders} pointerEvents="box-none" testID="placeholders">
               {making.map((row) => (
-                <PlaceholderPane
-                  key={row.target}
-                  placeholder={row.placeholder}
-                  background={terminal.background}
-                  status={row}
-                  typed={row.progress === 'failed' ? '' : state?.typedForNew[activeMakes.indexOf(row) - (activeMakes.length - state.typedForNew.length)] ?? ''}
-                  foreground={terminal.foreground}
-                  dim={terminal.dim}
-                  animation={makingAnimation}
-                  accent={chrome.controlAccent}
-                />
+                // An Animated.View keeps the size it mounted with, so the slide is on a layer that the keyboard does not resize.
+                <Animated.View key={row.target} entering={slideOf(row.placeholder)?.duration(PLACEHOLDER_SLIDE_MS)} pointerEvents="box-none"
+                  style={[styles.paneBox, { left: 0, top: 0, width: screenSize.width, height: screenSize.height }]}>
+                  <View style={makingBox} pointerEvents="box-none">{placeholderOf(row)}</View>
+                </Animated.View>
               ))}
             </View>
           ) : null}
@@ -1935,6 +1948,13 @@ interface ScreenSurface extends PaneSurface {
 }
 
 /* eslint-enable react-hooks/refs, react-hooks/set-state-in-effect, react-hooks/preserve-manual-memoization */
+
+/** The way a Placeholder that fills the Window comes in: a split from its own side, a New Window at once. */
+function slideOf(placeholder: Making['placeholder']): typeof SlideInRight | typeof SlideInDown | undefined {
+  if (placeholder.kind !== 'pane') return undefined;
+  return placeholder.direction === 'right' ? SlideInRight : SlideInDown;
+}
+
 /**
  * The `expo-libghostty` view, as the Pane view wants it.
  *
@@ -2706,7 +2726,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     overflow: 'hidden',
   },
-  /** The Placeholders' column: its frames share the height equally. */
+  /** Each Placeholder fills it, the newest on top. The clip hides one that is still on its way in. */
+  slidingPlaceholders: {
+    ...StyleSheet.absoluteFill,
+    overflow: 'hidden',
+  },
+  /** The Placeholders' column: they share the height equally. */
   makingBox: {
     position: 'absolute',
     flexDirection: 'column',

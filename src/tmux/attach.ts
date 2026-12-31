@@ -688,6 +688,7 @@ export function openAttach(options: AttachOptions): Attach {
     say: speakingAs(log, 'outbox'),
     sayVerb: speakingAs(log, 'verbs'),
     onRefused: raiseTrouble,
+    zoomed: () => state.zoomed,
   });
 
   /**

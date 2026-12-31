@@ -4478,7 +4478,7 @@ describe('a split or New Window across a break', () => {
     await made;
     expect(watch.show).toHaveBeenLastCalledWith('sending');
     expect(fate).toHaveBeenCalledWith({ kind: 'made', paneId: '%2' });
-    expect(sessions.ran).toEqual(['split-window -v -t work:']);
+    expect(sessions.ran).toEqual(['split-window -v -Z -t work:']);
   });
 
   it('drops a New Window 30 seconds from an offline tap and never sends it later', async () => {
@@ -4503,7 +4503,7 @@ describe('a split or New Window across a break', () => {
 
     await kit.attach.split('down');
 
-    expect(sessions.ran).toEqual(['split-window -v -t work:']);
+    expect(sessions.ran).toEqual(['split-window -v -Z -t work:']);
   });
 
   it('ends without an error when the answer is lost, and does not split again after the reconnect', async () => {
@@ -4517,7 +4517,7 @@ describe('a split or New Window across a break', () => {
     kit.hosts[1].accept();
     await settle();
 
-    expect(sessions.ran).toEqual(['split-window -h -t work:']);
+    expect(sessions.ran).toEqual(['split-window -h -Z -t work:']);
     expect(kit.said()).toContain('verbs: Op 1 (split right in work) waits for the Connection to learn if tmux ran it');
     expect(kit.said()).toContain('verbs: Op 1 (split right in work) ran before the break');
   });
@@ -4543,7 +4543,7 @@ describe('a split or New Window across a break', () => {
 
     await expect(kit.attach.split('right')).resolves.toBeUndefined();
 
-    expect(sessions.ran).toEqual(['split-window -h -t work:']);
+    expect(sessions.ran).toEqual(['split-window -h -Z -t work:']);
     expect(kit.attach.state().trouble?.text).toContain('the Host refused list-windows');
   });
 
@@ -4625,7 +4625,7 @@ describe('a split or New Window across a break', () => {
     sessions.refuse(null);
     await kit.attach.split('down');
 
-    expect(sessions.ran).toEqual(['split-window -v -t work:']);
+    expect(sessions.ran).toEqual(['split-window -v -Z -t work:']);
   });
 
   it('cancels the unsent Split when the user closes its Placeholder', async () => {

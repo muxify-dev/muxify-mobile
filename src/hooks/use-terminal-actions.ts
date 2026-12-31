@@ -41,6 +41,9 @@ const MENU_VERBS = {
 
 export type MenuVerb = keyof typeof MENU_VERBS;
 
+/** How long a Placeholder that fills the Window takes to slide in, as long as a Pane Swipe. */
+export const PLACEHOLDER_SLIDE_MS = 180;
+
 /** A verb that tmux has not answered yet, as the Terminal Screen draws it: a Placeholder, oldest first. */
 export interface Making {
   target: string;
@@ -51,6 +54,8 @@ export interface Making {
   close: () => void;
   retrying: boolean;
   placeholder: Extract<Placeholder, { kind: 'pane' | 'window' }>;
+  /** The Pane that the Placeholder slides in over, until the slide ends. tmux can make the new Pane first, and that one must not show behind it. */
+  slidesOver: string | null;
 }
 
 /* Each Split or New Window keeps its failure and its retry in its own Placeholder. */
@@ -101,7 +106,7 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
   const runVerb = useCallback((id: MenuVerb) => {
     if (!attach) return;
     const { run, onPane, placeholder } = MENU_VERBS[id];
-    const { sessionName, topology, sessionId } = attach.state();
+    const { sessionName, topology, sessionId, zoomed } = attach.state();
     const aim = { attach, session: sessionName, sessionId, pane: onPane ? topology.activePane?.id : undefined };
     const target = `verb:${sessionName}:${taps.current + 1}`;
     const slot = placeholder(sessionName);
@@ -118,13 +123,16 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
         controller.abort();
         remove();
       };
+      const slides = !retrying && zoomed && slot.kind === 'pane';
       const row: Making = {
         target, order: (taps.current += 1), placeholder: slot,
         progress: attach.state().typing.kind === 'open' ? 'sending' : 'waiting',
         retrying, close,
+        slidesOver: slides ? topology.activePane?.id ?? null : null,
       };
       setMaking((list) => retrying ? list.map((old) => old.target === target ? row : old) : [...list, row]);
       const since = systemClock.now();
+      if (slides) systemClock.after(PLACEHOLDER_SLIDE_MS, () => update({ slidesOver: null }));
       let retryable = true;
       void api.startAndReport(target, async (here) => {
         try {
@@ -165,7 +173,8 @@ export function useTerminalActions({ attach, holder, goHome, raise }: {
           sent = false;
           update({ progress: 'failed', reason: end.reason, retry: retryable ? retry : undefined });
         };
-        const left = retrying ? 1000 - (systemClock.now() - since) : 0;
+        const shown = retrying ? 1000 : slides ? PLACEHOLDER_SLIDE_MS : 0;
+        const left = shown - (systemClock.now() - since);
         if (left > 0) systemClock.after(left, finish);
         else finish();
       });
