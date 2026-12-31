@@ -371,7 +371,8 @@ class IosScriptsTest(unittest.TestCase):
         self.originals, self.copies = self.root/'mobile'/'scripts', self.root/'other'/'scripts'
         self.originals.mkdir(parents=True)
         self.copies.mkdir(parents=True)
-        for name in ('ios-install', 'ios-install.mk', 'ios-testflight', 'ios-testflight.mk', 'ios-scripts'):
+        for name in ('ios-install', 'ios-install.mk', 'ios-testflight', 'ios-testflight.mk', 'local_check.py',
+                     'ios-scripts'):
             shutil.copy(SCRIPTS/name, self.originals/name)
         git(self.originals.parent, 'init', '-q')
         git(self.originals.parent, 'add', '.')
@@ -421,6 +422,24 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.copies/'ios-new').exists())
         self.assertEqual(self.run_script('check').returncode, 0)
+
+    def test_a_repo_can_take_only_the_files_that_it_names(self):
+        for name in ('ios-testflight', 'ios-testflight.mk'):
+            (self.copies/name).unlink()
+        self.makefile.write_text('')
+        newest = self.originals/'ios-scripts'
+        newest.write_text(newest.read_text() + '# newer\n')
+        self.assertEqual(self.run_script('check', 'local_check.py').returncode, 1)
+        result = self.run_script('update', 'local_check.py')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(path.name for path in self.copies.iterdir()), ['ios-scripts', 'local_check.py'])
+        self.assertRegex((self.copies/'local_check.py').read_text().splitlines()[1],
+                         r'^# local_check.py 1 - a copy of muxify-dev/muxify-mobile scripts/local_check.py @ [0-9a-f]{7}; ')
+        self.assertTrue(os.access(self.copies/'local_check.py', os.X_OK))
+        self.assertEqual(self.run_script('check', 'local_check.py').returncode, 0)
+        result = self.run_script('update', 'local_chek.py')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('no shared file local_chek.py', result.stderr)
 
     def test_check_names_a_changed_copy_and_changes_nothing(self):
         self.run_script('update')

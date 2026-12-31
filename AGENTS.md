@@ -22,9 +22,9 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 On a computer with `IOS_TESTFLIGHT_UPLOAD=asc` in its environment, the upload needs no account in Xcode: an Apple Distribution certificate, an App Store profile for each app ID and the `asc` command do the work. The top of `scripts/ios-testflight` explains both ways.
 
-## Shared iOS scripts
+## Shared scripts
 
-`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files and `scripts/ios-scripts` are the originals. Other public repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. `update` also adds each shared file that a repository lacks. So keep each one free of anything about Muxify, and add a line to its test when you change it.
+`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files, `scripts/local_check.py` and `scripts/ios-scripts` are the originals. Other repositories have copies, which `scripts/ios-scripts check` compares with `master` here and `scripts/ios-scripts update` renews. `update` also adds each shared file that a repository lacks. With file names, both look only at those files, as Muxify does for `local_check.py`. So keep each one free of anything about Muxify, and add a line to its test when you change it.
 
 ## Before merge
 
