@@ -85,18 +85,16 @@ export function ConnectionScreen({ cover, interrupt, switching, tappedAt, hostId
 }
 
 function useRetry(active: boolean, hostId?: string) {
-  const [stage, setStage] = useState<'minimum' | 'trying' | 'slow' | null>(null);
+  const [attempt, setAttempt] = useState<{ hostId?: string; stage: 'minimum' | 'trying' | 'slow' } | null>(null);
   const pressed = useRef(false);
-  const busy = stage !== null && (stage === 'minimum' || active);
+  const busy = attempt !== null && attempt.hostId === hostId && (attempt.stage === 'minimum' || active);
+  if (attempt && !busy) setAttempt(null);
   useEffect(() => {
-    if (!busy) {
-      pressed.current = false;
-      setStage(null);
-      return;
-    }
-    const minimum = systemClock.after(1000, () => setStage('trying'));
-    const slow = systemClock.after(8000, () => setStage('slow'));
+    if (!busy) return;
+    const minimum = systemClock.after(1000, () => setAttempt({ hostId, stage: 'trying' }));
+    const slow = systemClock.after(8000, () => setAttempt({ hostId, stage: 'slow' }));
     return () => {
+      pressed.current = false;
       systemClock.cancel(minimum);
       systemClock.cancel(slow);
     };
@@ -104,10 +102,10 @@ function useRetry(active: boolean, hostId?: string) {
   const press = (onPress: () => void) => {
     if (pressed.current) return;
     pressed.current = true;
-    setStage('minimum');
+    setAttempt({ hostId, stage: 'minimum' });
     onPress();
   };
-  return { press, text: busy ? stage === 'slow' ? 'Still trying…' : 'Trying now…' : null };
+  return { press, text: busy ? attempt.stage === 'slow' ? 'Still trying…' : 'Trying now…' : null };
 }
 
 const styles = StyleSheet.create({

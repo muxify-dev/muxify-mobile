@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: drawing:slow-topic
-# e2e proves: `src/components/connection-screen.tsx` `src/app/terminal.tsx` `src/components/home-host-feed.tsx` `src/hooks/use-host-entry.ts` `src/tmux/session-switch.ts` `src/tmux/attach-holder.ts`
+# e2e proves: `e2e/lib/SlowTopic.swift` `src/components/connection-screen.tsx` `src/app/terminal.tsx` `src/components/home-host-feed.tsx` `src/hooks/use-host-entry.ts` `src/tmux/session-switch.ts` `src/tmux/attach-holder.ts`
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 set -uo pipefail
@@ -120,7 +120,7 @@ for delay in 3000 6000; do
     tap One "Dev Host"
     ad wait 'label="Dev Host did not accept the sign-in."' 7000 >/dev/null || fail "missing refusal"
     ad wait 'label="Edit Host"' 3000 >/dev/null || fail "missing Edit Host"
-    header_ready || wait_until 4 "the open header" header_ready || fail "header still moving"
+    wait_until 4 "the open header" header_ready || fail "header still moving"
     capture refused
     link_fault off connection.sign-in-refused || fail "could not clear refusal"
   fi

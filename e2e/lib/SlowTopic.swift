@@ -5,7 +5,9 @@ let needs = "Still no answer. Check that Dev Host is on and that this phone is o
 func edges(_ screen: Screen, _ id: String) -> [Int] {
     guard let width = screen.nodes.first?.rect?.width, width > 0 else { fail("missing app frame") }
     let scale = CGFloat(screen.width) / width
-    let frame = screen.frame(id)
+    // XCTest can give the enclosing screen the same label as the progress bar.
+    guard let frame = screen.nodes.last(where: { $0.identifier == id || $0.label == id })?.rect?.bounds
+    else { fail("missing frame for \(id)") }
     return [frame.minX, frame.minY, frame.maxX, frame.maxY].map { Int(($0 * scale).rounded()) }
 }
 
