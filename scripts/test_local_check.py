@@ -29,7 +29,7 @@ class LocalCheckTests(unittest.TestCase):
                         MUXIFY_LOCAL_CHECK_LOCK=str(root/'lock'), GIT_CONFIG_GLOBAL='/dev/null',
                         GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
         self.origin, self.work = root/'origin', root/'work'
-        self.git(root, 'init', '-q', '-b', 'master', str(self.origin))
+        self.git(root, 'init', '-q', '-b', 'trunk', str(self.origin))
         self.commit(self.origin, 'first')
         self.git(root, 'clone', '-q', str(self.origin), str(self.work))
         self.commit(self.work, 'feature')
@@ -75,7 +75,7 @@ class LocalCheckTests(unittest.TestCase):
         self.assertEqual((code, self.posted()), (2, []))
         self.assertIn('not committed', output)
 
-    def test_a_branch_behind_master_is_refused(self):
+    def test_a_branch_behind_the_default_branch_is_refused(self):
         self.commit(self.origin, 'second')
         code, output = self.run_check('true')
         self.assertEqual((code, self.posted()), (2, []))

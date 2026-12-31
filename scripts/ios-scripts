@@ -1,12 +1,15 @@
 #!/bin/bash
-# ios-scripts 1 - the original is muxify-dev/muxify-mobile scripts/ios-scripts; fix it there, then copy it.
+# ios-scripts 2 - the original is muxify-dev/muxify-mobile scripts/ios-scripts; fix it there, then copy it.
 #
-# Keeps the copies of the shared iOS scripts in this repo the same as their originals in muxify-dev/muxify-mobile.
+# Keeps the copies of the shared scripts in this repo the same as their originals in muxify-dev/muxify-mobile.
 #
 #   scripts/ios-scripts check     says which copies are missing or differ from the original, and which .mk file the
 #                                 Makefile does not include; exit 1 when it finds one
 #   scripts/ios-scripts update    adds the missing copies and writes the newest originals over the others; read
 #                                 `git diff` before you commit. It never edits the Makefile: it says what to include.
+#
+# Both take file names, for a repo that wants only those: scripts/ios-scripts update local_check.py. This script itself
+# always counts.
 #
 # To start in a new repo, copy this file into scripts/, then run update.
 # IOS_SCRIPTS_FROM=<folder> takes the originals from a clone's scripts/ folder, and not from GitHub.
@@ -15,7 +18,7 @@ set -o pipefail
 
 cd "$(dirname "$0")" || exit 1
 REPO=muxify-dev/muxify-mobile
-FILES=(ios-install ios-install.mk ios-testflight ios-testflight.mk ios-scripts)
+FILES=(ios-install ios-install.mk ios-testflight ios-testflight.mk local_check.py ios-scripts)
 TMP=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
@@ -27,16 +30,17 @@ original() {
   else curl -fsS "https://raw.githubusercontent.com/$REPO/$COMMIT/scripts/$1"; fi
 }
 
+# From git and not from the API of GitHub, which wants a token behind some gateways and counts calls without one.
 newest_commit() {
   if [ -n "$IOS_SCRIPTS_FROM" ]; then git -C "$IOS_SCRIPTS_FROM" rev-parse HEAD
-  else curl -fsS -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$REPO/commits/master"; fi
+  else git ls-remote "https://github.com/$REPO" refs/heads/master | cut -f1; fi
 }
 
 # The second line of a script says where it comes from, so a copy differs from its original there.
 as_copy() {
-  sed "2s|^# \([a-z-]*\) \([0-9]*\) - .*|# \1 \2 - a copy of $REPO scripts/\1 @ ${COMMIT:0:7}; fix it there, then run scripts/ios-scripts update.|"
+  sed "2s|^# \([a-z_.-]*\) \([0-9]*\) - .*|# \1 \2 - a copy of $REPO scripts/\1 @ ${COMMIT:0:7}; fix it there, then run scripts/ios-scripts update.|"
 }
-without_origin() { sed '2s/^# [a-z-]* [0-9]* - .*//' "$1"; }
+without_origin() { sed '2s/^# [a-z_.-]* [0-9]* - .*//' "$1"; }
 
 # Writes the original in $TMP over the copy, or adds it.
 write_copy() {
@@ -52,19 +56,26 @@ same() { [ -e "$1" ] && cmp -s <(without_origin "$1") <(without_origin "$TMP/$1"
 read_original() { original "$1" >"$TMP/$1" || { say "ios-scripts: could not read $1 of $REPO."; exit 2; }; }
 
 main() {
-  case "$1" in check | update) ;; *) say "Use scripts/ios-scripts check, or update."; exit 2 ;; esac
+  local command=$1 file wanted old=0
+  case "$command" in check | update) ;; *) say "Use scripts/ios-scripts check, or update."; exit 2 ;; esac
+  shift
   COMMIT=$(newest_commit) && [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { say "ios-scripts: could not read the newest commit of $REPO."; exit 2; }
 
   # Only the newest ios-scripts knows every shared file, so update renews it first and starts it again.
   read_original ios-scripts
-  if [ "$1" = update ] && ! same ios-scripts; then
+  if [ "$command" = update ] && ! same ios-scripts; then
     write_copy ios-scripts
     rm -rf "$TMP"
-    exec ./ios-scripts update
+    exec ./ios-scripts update "$@"
+  fi
+  if [ $# -gt 0 ]; then
+    for wanted; do
+      [[ " ${FILES[*]} " == *" $wanted "* ]] || { say "ios-scripts: there is no shared file $wanted."; exit 2; }
+    done
+    FILES=("$@" ios-scripts)
   fi
 
   # Read every original first, so that a lost connection changes nothing more.
-  local file old=0
   for file in "${FILES[@]}"; do read_original "$file"; done
   for file in "${FILES[@]}"; do
     if same "$file"; then
@@ -72,7 +83,7 @@ main() {
       continue
     fi
     old=1
-    if [ "$1" = update ]; then write_copy "$file"
+    if [ "$command" = update ]; then write_copy "$file"
     elif [ -e "$file" ]; then say "$file differs from the original."
     else say "$file is missing. Run scripts/ios-scripts update to add it."; fi
   done
@@ -82,7 +93,7 @@ main() {
     old=1
     say "The Makefile does not have this line yet: include scripts/$file"
   done
-  [ "$1" = update ] || exit "$old"
+  [ "$command" = update ] || exit "$old"
 }
 
 main "$@"
