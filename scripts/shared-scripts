@@ -16,7 +16,8 @@
 # scripts/shared-scripts update good_to_ship.py release_risks.py green-main land-on-main. After that, check and update without
 # names look at them too. ship_parts.py comes with good_to_ship.py and release_risks.py, which do not run without it.
 #
-# To start in a new repo, copy this file into scripts/, then run update.
+# To start in a new repo, copy this file into scripts/, then run update. A repo with no iOS app names its files the first
+# time. After that, check and update without names leave the ios- files out there.
 # SHARED_SCRIPTS_FROM=<folder> takes the originals from a clone's scripts/ folder, and not from GitHub.
 
 set -o pipefail
@@ -70,7 +71,7 @@ read_original() {
 }
 
 main() {
-  local command=$1 file wanted count old=0 chosen=()
+  local command=$1 file wanted count old=0 ios= others= chosen=()
   case "$command" in check | update) ;; *) say "Use scripts/shared-scripts check, or update."; exit 2 ;; esac
   shift
   COMMIT=$(newest_commit) && [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { say "shared-scripts: could not read the newest commit of $REPO."; exit 2; }
@@ -92,7 +93,15 @@ main() {
     done
     chosen+=(shared-scripts)
   else
-    chosen=("${FILES[@]}")
+    for file in scripts/ios-*; do [ ! -e "$file" ] || ios=1; done
+    for file in "${FILES[@]}" "${BY_NAME[@]}"; do
+      [ "$file" = shared-scripts ] || [ ! -e "$(place "$file")" ] || others=1
+    done
+    for file in "${FILES[@]}"; do
+      # Without any ios- file, other copies show that this repo made its choice and has no iOS app.
+      case "$file" in ios-*) [ -n "$ios" ] || [ -z "$others" ] || continue ;; esac
+      chosen+=("$file")
+    done
     for file in "${BY_NAME[@]}"; do
       # A skill counts when its folder is there, so that update adds a file that is new in it.
       case "$file" in */*) wanted=.agents/skills/${file%%/*} ;; *) wanted=scripts/$file ;; esac

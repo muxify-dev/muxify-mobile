@@ -462,6 +462,17 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn('no shared file local_chek.py', result.stderr)
 
+    def test_a_repo_with_no_ios_app_is_not_asked_for_the_ios_scripts(self):
+        for name in ('ios-testflight', 'ios-testflight.mk'):
+            (self.copies/name).unlink()
+        self.makefile.write_text('')
+        self.assertIn('ios-install is missing', self.run_script('check').stderr)
+        self.assertEqual(self.run_script('update', 'local_check.py').returncode, 0)
+        (self.copies/'local_check.py').write_text('#!/usr/bin/env python3\n# local_check.py 1 - a copy\n')
+        self.assertEqual(self.run_script('update').returncode, 0)
+        self.assertEqual(sorted(path.name for path in self.copies.iterdir()), ['local_check.py', 'shared-scripts'])
+        self.assertEqual(self.run_script('check').returncode, 0)
+
     def test_a_repo_gets_green_main_only_by_name_and_then_keeps_it_up_to_date(self):
         repo = self.copies.parent
         self.assertEqual(self.run_script('update').returncode, 0)
