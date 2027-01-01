@@ -32,6 +32,7 @@
 
 set -uo pipefail
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/keyboard.sh"
 . "$(dirname "$0")/host-screen.sh"
 
 APP=dev.muxify.app
@@ -411,8 +412,9 @@ agent-device wait 'label="New Topic…"' 8000 >/dev/null || fail "the Move to To
 agent-device press 'label="New Topic…"' >/dev/null
 agent-device wait 'label="Topic title" editable=true' 8000 >/dev/null || fail "New Topic… asked for no title"
 agent-device fill 'label="Topic title" editable=true' "Moved" >/dev/null || fail "could not type the title"
-# A press while the keyboard lifts the sheet lands on a key, not on Create.
-agent-device wait stable 500 8000 >/dev/null
+# The typing takes the keyboard down for 2 to 3 s, and the sheet goes down with it. The screen can be still in that
+# time, so wait for the keyboard itself: it lifts Create.
+wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come back after the typing"
 agent-device press 'label="Create"' --settle >/dev/null || fail "no Create"
 moved_topic() {
   muxify environment show --json | python3 -c '

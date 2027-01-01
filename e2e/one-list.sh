@@ -31,6 +31,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
+. "$(dirname "$0")/lib/keyboard.sh"
 
 APP=dev.muxify.app
 DATA="$(xcrun simctl get_app_container "${MUXIFY_E2E_DEVICE:-booted}" "$APP" data)/Documents"
@@ -155,8 +156,8 @@ agent-device press 'role=button label="New Topic"' --settle >/dev/null || fail "
 agent-device wait 'label="Topic title"' 8000 >/dev/null || fail "no title field"
 agent-device fill 'label="Topic title" editable=true' "Kept title" >/dev/null || fail "could not fill the title"
 agent-device wait 'value="Kept title"' 5000 >/dev/null || fail "the title field stayed empty"
-# The keyboard lifts the sheet after fill. Read the row's position when the sheet stops.
-agent-device wait stable 500 8000 >/dev/null || fail "the sheet did not settle"
+# The typing takes the keyboard down for 2 to 3 s. Read the row's position when the keyboard is back.
+wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come back after the typing"
 xy=$(host_row "$first") || fail "the Host row does not start on $first"
 # shellcheck disable=SC2086
 agent-device press $xy --settle >/dev/null || fail "could not press the Host row"
