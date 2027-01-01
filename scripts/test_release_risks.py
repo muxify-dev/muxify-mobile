@@ -80,7 +80,7 @@ class ReleaseRisksTest(unittest.TestCase):
 
     def test_only_a_commit_with_no_mark_needs_an_answer(self):
         for mark, words, code in (('SUCCESS', 'The full run passed', 0), ('SUCCESS', 'Set by hand: urgent', 0), ('FAILURE', 'Red', 5), (None, '', 5)):
-            with self.subTest(words), mock.patch.object(release_risks, 'GitHub', lambda: Memory([landing('a', mark, said=words)])), \
+            with self.subTest(words), mock.patch.object(release_risks, 'GitHub', lambda part: Memory([landing('a', mark, said=words)])), \
                     mock.patch.object(release_risks, 'Checkout') as checkout, mock.patch.object(release_risks, 'agreed', return_value=False), \
                     mock.patch('builtins.print'):
                 checkout.return_value.full.return_value = 'a' * 40
