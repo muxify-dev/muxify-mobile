@@ -374,6 +374,8 @@ class IosScriptsTest(unittest.TestCase):
         for name in ('ios-install', 'ios-install.mk', 'ios-testflight', 'ios-testflight.mk', 'local_check.py',
                      'shared-scripts'):
             shutil.copy(SCRIPTS/name, self.originals/name)
+        shutil.copy(SCRIPTS/'good_to_ship.py', self.originals/'good_to_ship.py')
+        shutil.copytree(SCRIPTS.parent/'.agents/skills/green-main', self.originals.parent/'.agents/skills/green-main')
         git(self.originals.parent, 'init', '-q')
         git(self.originals.parent, 'add', '.')
         git(self.originals.parent, 'commit', '-qm', 'one')
@@ -440,6 +442,31 @@ class IosScriptsTest(unittest.TestCase):
         result = self.run_script('update', 'local_chek.py')
         self.assertEqual(result.returncode, 2)
         self.assertIn('no shared file local_chek.py', result.stderr)
+
+    def test_a_repo_gets_green_main_only_by_name_and_then_keeps_it_up_to_date(self):
+        repo = self.copies.parent
+        self.assertEqual(self.run_script('update').returncode, 0)
+        self.assertFalse((repo/'.agents').exists())
+        self.assertFalse((self.copies/'good_to_ship.py').exists())
+
+        result = self.run_script('update', 'good_to_ship.py', 'green-main')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = (repo/'.claude/skills/green-main/SKILL.md').read_text().splitlines()
+        original = (self.originals.parent/'.agents/skills/green-main/SKILL.md').read_text().splitlines()
+        self.assertRegex(copy[1], r'^# green-main 1 - a copy of muxify-dev/muxify-mobile .agents/skills/green-main/SKILL.md '
+                                  r'@ [0-9a-f]{7}; ')
+        self.assertEqual(copy[:1] + copy[2:], original[:1] + original[2:])
+        self.assertTrue((repo/'.agents/skills/green-main/agents/openai.yaml').exists())
+        self.assertEqual(self.run_script('check').returncode, 0)
+
+        (repo/'.agents/skills/green-main/agents/openai.yaml').unlink()
+        (repo/'.claude/skills/green-main').unlink()
+        result = self.run_script('check')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('green-main/agents/openai.yaml is missing', result.stderr)
+        self.assertIn('The link .claude/skills/green-main is missing', result.stderr)
+        self.assertEqual(self.run_script('update').returncode, 0)
+        self.assertEqual(self.run_script('check').returncode, 0)
 
     def test_check_names_a_changed_copy_and_changes_nothing(self):
         self.run_script('update')

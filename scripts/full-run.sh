@@ -37,6 +37,10 @@
 # state folder: the time, the master commit, passed or failed, and the run id.
 # `make full-run-status` reads it.
 #
+# It shows its result to everybody as the commit status "good-to-ship" (scripts/good_to_ship.py): pending while it
+# runs, success after a pass, failure with a link to the issue. When a run on another computer has the claim, this one
+# exits with 75. A limited or a dry run writes no status, and a run that cannot reach GitHub goes on without it.
+#
 # The jest: suites need no simulator, so they run outside `scripts/ios-sim`, one after
 # the other, while the device suites run on the simulators. They start when the
 # worktree is ready, so the simulator is free sooner. Their results reach the
@@ -131,8 +135,11 @@ stop_tree() {
   for child in $(pgrep -P "$1"); do stop_tree "$child"; done
   kill "$1" 2>/dev/null
 }
+claimed=
+heartbeat=
 cleanup() {
   [ -z "$metro" ] || stop_tree "$metro"
+  end_claim release
   rm -rf "$STATE/lock"
 }
 trap cleanup EXIT
@@ -198,6 +205,31 @@ prepare() {
   return 1
 }
 
+good_to_ship() { (cd "$TREE" && python3 -I scripts/good_to_ship.py "$@"); }
+
+# Takes the claim on the commit and keeps it while this script lives: a claim ends an hour after its last renewal,
+# and a run can wait longer than that for a simulator. 75 when another run has the claim.
+take_claim() {
+  local result
+  [ -z "${MUXIFY_FULL_RUN_SUITES:-}${MUXIFY_FULL_RUN_DEVICES:-}${SUITE:-}${MUXIFY_FULL_RUN_DRY_RUN:-}" ] || return 0
+  [ "${MUXIFY_FULL_RUN_TAILNET:-1}" != 0 ] || return 0
+  good_to_ship claim
+  result=$?
+  [ "$result" != 3 ] || return 75
+  [ "$result" = 0 ] || { say "No claim, so this run writes no good-to-ship status."; return 0; }
+  claimed=$1
+  (while sleep 1200 && kill -0 $$ 2>/dev/null; do good_to_ship claim >/dev/null; done) &
+  heartbeat=$!
+}
+
+# good, release, or red <issue>: ends the claim, when this run has one.
+end_claim() {
+  [ -n "$claimed" ] || return 0
+  stop_tree "$heartbeat"
+  good_to_ship "$1" "$claimed" "${@:2}" || say "The good-to-ship status of ${claimed:0:12} is not written."
+  claimed=
+}
+
 # gh, except that MUXIFY_FULL_RUN_DRY_RUN=1 prints a command that writes and runs none.
 gh_write() {
   if [ "${MUXIFY_FULL_RUN_DRY_RUN:-}" = 1 ]; then
@@ -210,9 +242,9 @@ gh_write() {
 # Opens the issue, or adds a comment to the open one, with what a reader needs
 # to start: the commit, each simulator's run (and the jest group's) and its seed, the failed checks,
 # and the commits since the last full run that passed. $STATE/devices has a
-# line "<device> <build exit> <run>" for each simulator.
+# line "<device> <build exit> <run>" for each simulator. Sets $issue to the number of the issue.
 report_failure() {
-  local commit=$1 tailnet=$2 body number since
+  local commit=$1 tailnet=$2 body number since url
   since=$(cat "$STATE/last-pass" 2>/dev/null)
   body=$(python3 -I - "$TREE" "$commit" "$tailnet" "$since" "$STATE" <<'EOF'
 import json, pathlib, subprocess, sys
@@ -251,8 +283,11 @@ EOF
     --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
   if [ -n "$number" ]; then
     gh_write issue comment "$number" --body "$body" >/dev/null && echo "Added the failure to issue #$number."
+    issue=$number
   else
-    gh_write issue create --title "$TITLE" --body "$body" && echo "Opened the issue."
+    url=$(gh_write issue create --title "$TITLE" --body "$body") && echo "Opened the issue."
+    echo "$url"
+    issue=${url##*/}
   fi
 }
 
@@ -294,6 +329,7 @@ while :; do
   status=$?
   [ "$status" = 0 ] || exit "$status"
   commit=$(git -C "$TREE" rev-parse HEAD)
+  take_claim "$commit" || exit $?
   echo "full run of master at ${commit:0:12}"
   : >"$STATE/devices"
   ran=0
@@ -356,10 +392,13 @@ while :; do
   if [ "$tailnet" = 0 ] && [ "$(python3 -I "$TREE/scripts/flaky_issues.py" verdict "$STATE" "$TREE")" = pass ]; then
     write_record "$commit" passed
     report_pass "$commit"
+    end_claim good
     status=0
   else
     write_record "$commit" failed
+    issue=
     report_failure "$commit" "$tailnet"
+    if [ -n "$issue" ]; then end_claim red "$issue"; else end_claim release; fi
     status=1
   fi
   report_flaky "$commit"
