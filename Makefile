@@ -44,9 +44,10 @@ test-swift:
 
 ## make local-check      make test and the iOS build of a pull request, posted to GitHub as the status local/ios
 # make test, and what CI's ios job runs on master. It posts the result as the status local/ios of HEAD (scripts/local_check.py), so
-# commit, rebase and push first.
+# commit, rebase and push first. BEHIND=1 checks a branch that is behind master, when you judged that the newer commits
+# cannot change the result.
 local-check: tools
-	python3 -I scripts/local_check.py local/ios -- sh -c '$(MAKE) test && bash scripts/check-ios-build.sh'
+	python3 -I scripts/local_check.py $(if $(BEHIND),--behind )local/ios -- sh -c '$(MAKE) test && bash scripts/check-ios-build.sh'
 
 ## make tools            installs CocoaPods with Homebrew when this Mac has none; local-check and install-ios run it
 tools:

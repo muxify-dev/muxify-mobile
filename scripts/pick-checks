@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Prints the checks that this branch needs before it lands. Each one is required. Add one that can also see the change.
+
+    scripts/pick-checks               the files that the branch changed, committed or not
+    scripts/pick-checks <file> ...    these files
+
+    a command             run it, in the order of the lines
+    UNMAPPED <file>       no suite proves this file: decide what covers it, and say so in the pull request
+    LANDS-ALONE <file>    it lands in a pull request of its own, after every suite passed on the branch
+
+The map is in the suites, and scripts/pick-suites.py reads it. This script turns its answer into the lines that the
+land-on-main skill knows.
+"""
+
+import importlib.util
+import pathlib
+import re
+import subprocess
+import sys
+
+PICK_SUITES = pathlib.Path(__file__).resolve().with_name('pick-suites.py')
+# The files and the keychain of the phone, which an older app cannot read again after a bad change.
+ALONE = ('src/storage/device-store.ts',)
+# Every suite, on this branch. make full-run is no proof here: it tests origin/master.
+EVERY_SUITE = tuple('scripts/ios-sim run %s -- bash e2e/run.sh' % device for device in ('iphone', 'ipad'))
+COMMAND = re.compile(r'(scripts/ios-sim run|bash e2e/run.sh|pnpm exec) .*')
+
+
+def suites_for(files):
+    """What pick-suites.py prints for the files: its lines, and the files that no suite proves."""
+    done = subprocess.run([sys.executable, '-I', str(PICK_SUITES), *files], capture_output=True, text=True)
+    if done.returncode:
+        sys.exit(done.stderr)
+    unproven = [line.split('no suite proves ')[1] for line in done.stderr.splitlines() if 'no suite proves ' in line]
+    return done.stdout.splitlines(), unproven
+
+
+def checks(lines, unproven, files):
+    yield 'make local-check'
+    commands = [(line, found.group(0)) for line in lines for found in [COMMAND.search(line)] if found]
+    # A new Debug build comes before the suites that need it.
+    for native in True, False:
+        for line, command in commands:
+            if line.startswith('native change') == native:
+                yield command
+    for file in unproven:
+        yield 'UNMAPPED ' + file
+    alone = [file for file in files if file in ALONE]
+    for file in alone:
+        yield 'LANDS-ALONE ' + file
+    if alone:
+        yield from EVERY_SUITE
+
+
+def changed_files():
+    spec = importlib.util.spec_from_file_location('pick_suites', PICK_SUITES)
+    pick_suites = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pick_suites)
+    return pick_suites.changed_files()
+
+
+def main(files):
+    if any(file.startswith('-') for file in files):
+        print(__doc__, file=sys.stderr)
+        return 2
+    files = files or changed_files()
+    if files:
+        print('\n'.join(checks(*suites_for(files), files)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
