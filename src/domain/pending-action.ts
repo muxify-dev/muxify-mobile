@@ -55,8 +55,8 @@ export function holds(action: Pick<PendingAction<unknown>, 'kind'>): boolean {
 export interface LeftEnd {
   title: string;
   reason?: string;
-  /** Edit again fits only a refusal: the Host made nothing, so the form can be sent again. */
-  refused: boolean;
+  /** Only `done` shows with no warning. Edit again fits only `refused`: the Host made nothing, so the form can be sent again. */
+  how: 'done' | 'refused' | 'unsure';
 }
 
 /**
@@ -66,11 +66,11 @@ export interface LeftEnd {
 export function leftEnd(write: HostWrite, words: HostWriteWords): LeftEnd | null {
   switch (write.kind) {
     case 'idle':
-      return words.done === undefined ? null : { title: words.done, refused: false };
+      return words.done === undefined ? null : { title: words.done, how: 'done' };
     case 'failed':
-      return { title: words.failed ?? 'Could not save', reason: write.reason, refused: true };
+      return { title: words.failed ?? 'Could not save', reason: write.reason, how: 'refused' };
     case 'unsure':
-      return { title: `${write.reason} ${words.mayHaveHappened}`, refused: false };
+      return { title: `${write.reason} ${words.mayHaveHappened}`, how: 'unsure' };
     case 'running':
       return null;
   }

@@ -65,7 +65,7 @@ describe('the end of a write whose sheet was closed', () => {
     expect(view.notices()).toEqual([]);
     await g.answer();
     expect(view.notices()).toHaveLength(1);
-    expect(view.notices()[0]).toMatchObject({ kind: 'event', title: 'Renamed to api' });
+    expect(view.notices()[0]).toMatchObject({ kind: 'event', title: 'Renamed to api', done: true });
   });
 
   it('says why the Host refused, with Edit again that opens the sheet with the values', async () => {
@@ -76,7 +76,7 @@ describe('the end of a write whose sheet was closed', () => {
     view.leave();
     await g.refuses('The name is taken.');
     const [event] = view.notices();
-    expect(event).toMatchObject({ kind: 'event', title: 'Could not rename', reason: 'The name is taken.' });
+    expect(event).toMatchObject({ kind: 'event', title: 'Could not rename', reason: 'The name is taken.', done: false });
     const [edit] = event!.kind === 'event' && event.close.actions ? event.close.actions : [];
     expect(edit).toMatchObject({ label: 'Edit again' });
     act(() => edit!.onPress());
@@ -91,7 +91,7 @@ describe('the end of a write whose sheet was closed', () => {
     view.leave();
     await g.unsure('The Host did not answer in time.');
     expect(view.notices()[0]).toMatchObject({ kind: 'event', title: 'The Host did not answer in time. The Session may have its new name.' });
-    expect(view.notices()[0]).toMatchObject({ close: { by: 'x', actions: [] } });
+    expect(view.notices()[0]).toMatchObject({ done: false, close: { by: 'x', actions: [] } });
   });
 
   it('says nothing for a write with no words, and nothing for a sheet that is still open', async () => {
