@@ -1,5 +1,5 @@
 ---
-# land-on-main 3 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
+# land-on-main 4 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
 name: land-on-main
 description: "Land finished work in a repository that lands once (its merge policy is `ask`, or it has `.agents/skills/land-on-main`): an agent that did not write the change checks the whole branch, writes its PR, and merges it or asks for the go, as the merge policy says. Use when the work on a branch is built, when the user says to land it, or when they give the go for a PR that waits."
 ---
@@ -17,16 +17,17 @@ command, or no answer from it, the policy is `ask`.
 
 1. **Check that the repository lands once**: its policy is `ask`, or it has
    `.agents/skills/land-on-main`. In any other repository, stop, and follow
-   its own rules for a PR, or the Definition of done in your instructions. Only a user who asks for a landing there by name
-   changes that. When the user gave the go for a PR that waits, start at step
-   7. Otherwise **take the role.** When you wrote no part of the change, you
-   are the lander. When you wrote a part, start a fresh sub-agent as the
-   lander, not a fork of you. Give it the worktree, the request in the user's
-   own words, the decisions the user made, the checks you ran, and this file,
-   to follow from step 2 to the end of step 6. Its report comes to you, so
-   pass its question on to the user. With no way to start a sub-agent, land it
-   yourself, write in the PR that its author checked it, and ask for the go
-   under every policy. Done when one agent has the role.
+   its own rules for a PR, or the Definition of done in your instructions. Only
+   a user who asks for a landing there by name changes that. When the user gave
+   the go for a PR that waits, start at step 7. Otherwise **take the role.**
+   When you wrote no part of the change, you are the lander. When you wrote a
+   part, start a fresh sub-agent as the lander, not a fork of you. Give it the
+   worktree, the request in the user's own words, the decisions the user made,
+   the checks you ran, and this file, to follow from step 2 to the end of step
+   6. Its report comes to you, so pass its question on to the user. With no
+   way to start a sub-agent, land it yourself, write in the PR that its author
+   checked it, and ask for the go under every policy. Done when one agent has
+   the role.
 2. **Read the whole change**, from the merge base with the default branch to
    `HEAD`, against the request. Write down what it can break. When a part
    [lands alone](#what-lands-alone) and the branch has more than that part,
@@ -39,8 +40,11 @@ command, or no answer from it, the policy is `ask`.
    Solve a conflict when the intent of both sides is clear, and ask the user
    when it is not. A rebased branch needs a push with `--force-with-lease`, at
    the time that step 4 gives. When another person has commits on the branch,
-   merge the default branch into it instead. Done when git can merge the
-   branch with no conflict.
+   merge the default branch into it instead. When the default branch moves
+   after the checks, use this same step again: no conflict and no effect on
+   the results means that the results still count, also where the project asks
+   for a rebase before the checks. Say in the PR which newer commits you
+   looked at. Done when git can merge the branch with no conflict.
 4. **Run the checks.** [Find them](#the-checks), run them on the last commit,
    and handle each failure [by its cause](#a-failed-check). When you change
    the code, run again each check that the change can affect. Done when each
@@ -51,20 +55,24 @@ command, or no answer from it, the policy is `ask`.
    the author runs, wait for it before you change a file. When you already know
    that you will change the commit, ask the author to stop that check, and wait
    for the check when you cannot ask.
-5. **Open the PR**, or update the one that exists. Write its body with the
-   `pr` skill. Where you do not have that skill, say what changed, how to undo
-   it, and what does not come back. The evidence names each required check
-   with its result, each check you added, and what did not run and why. While
-   the CI or a judge still works, the verdict is "👀 look first", with that as
-   the reason. Then wait for the CI. A failure there goes through the same
-   table. For each failure of the CI, or of a `local/` status, that the table
-   lets you leave, give the body this line, all on one line. A script can read
-   it there, and a new commit needs a new one:
+5. **Open the PR**, or update the one that exists. Open it as soon as the
+   commit is pushed, while the slow checks of step 4 still run, so that the CI
+   works at the same time. Write its body with the `pr` skill. You judge this
+   PR: steps 2 to 4 are your assessment, so make no debrief for it. Where you
+   do not have that skill, say what changed, how to undo it, and what does not
+   come back. The evidence names each required check with its result, each
+   check you added, and what did not run and why. While a check, the CI or a
+   judge still works, the verdict is "👀 look first", with that as the reason.
+   Write the final verdict when they are done. Then wait for the CI. A failure
+   there goes through the same table. For each failure of the CI, or of a
+   `local/` status, that the table lets you leave, give the body this line,
+   all on one line. A script can read it there, and a new commit needs a new
+   one:
    ``Left red: `<check>` at <commit>: <link to the run or issue that proves it is flaky or known>``.
    It covers a check that failed or timed out. Start one again that was
    cancelled or did not start.
-   Done when the body describes the last commit, and the
-   CI is green on it, or the PR names each failure left, or says that the
+   Done when the body describes the last commit, each check of step 4 is done,
+   and the CI is green on it, or the PR names each failure left, or says that the
    repository has no CI.
 6. **Merge or ask**, by the policy:
 
@@ -84,9 +92,10 @@ command, or no answer from it, the policy is `ask`.
    end with a report that asks for the judge: the agent that started you starts
    it, and merges or asks by the table.
 
-   To merge, use [the repository's method](#the-merge-method). To ask, give
-   the PR, what changes for its users, what no check covered, each failure you
-   left, and the first reason to look. End with `BLOCKED: <PR> — land it?`.
+   To merge, use [the repository's method](#the-merge-method). When your tools
+   deny the merge, ask for the go, and name the denial as the reason. To ask,
+   give the PR, what changes for its users, what no check covered, each failure
+   you left, and the first reason to look. End with `BLOCKED: <PR> — land it?`.
    The go is the user's answer to that question. Their earlier request to land
    the work starts a landing, and is no go. Done when the PR is merged, or the
    question is with the user.
@@ -100,12 +109,13 @@ command, or no answer from it, the policy is `ask`.
    for each review that the repository requires, then merge. Done when the PR
    is merged.
 
-After the merge, the agent that made the worktree removes it, with its branch.
+After the merge, the agent that made the worktree removes it, with its branch,
+also on the remote.
 When you rebased or amended the branch, give that agent the old and the new
 commit, because a branch on top of it needs them for its own rebase.
 Where the repository has `scripts/good_to_ship.py`, run its `last-good` after
-the merge. When it names no commit, or one that is more than a day old, propose `/green-main` to the
-user in your report.
+the merge. When it names no commit, or one that is more than a day old, propose
+`/green-main` to the user in your report, unless they said no to full runs.
 
 ## The checks
 
@@ -114,7 +124,8 @@ Use the first of these that the repository has:
 1. **`scripts/pick-checks`.** Run it. Each check it prints is required, also
    one that you are sure cannot fail. Add the checks that it cannot know, such
    as those of a screen that uses a changed component. For an `UNMAPPED` file,
-   decide what covers it, and say so in the PR.
+   decide what covers it, and say so in the PR. For a copy of a shared file,
+   `scripts/shared-scripts check` covers it: the tests are with the original.
 2. **`docs/verify.md`.** Its light check is required. Choose from its suites
    each one that can see what you wrote down in step 2, and say why.
 3. **The CI file, the `Makefile` and `AGENTS.md`.** All of the PR's CI is
@@ -169,6 +180,6 @@ The rest of the branch then continues on top of it.
 ## The merge method
 
 `docs/verify.md` names it. Where it does not, use the method of the last PRs
-that people merged in the repository, or squash when there is none. With "Rebase and merge", each commit
-stays on the default branch, so first join each repair with the commit that it
-repairs.
+that people merged in the repository, or squash when there is none. With
+"Rebase and merge", each commit stays on the default branch, so first join each
+repair with the commit that it repairs.
