@@ -1,5 +1,5 @@
 ---
-# land-on-main 1 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
+# land-on-main 2 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
 name: land-on-main
 description: "Land finished work in a repository that lands once (its merge policy is `ask`, or it has `.agents/skills/land-on-main`): an agent that did not write the change checks the whole branch, writes its PR, and merges it or asks for the go, as the merge policy says. Use when the work on a branch is built, when the user says to land it, or when they give the go for a PR that waits."
 ---
@@ -47,13 +47,17 @@ command, or no answer from it, the policy is `ask`.
    required check passed, or its failure is one that the table lets you name
    and leave. Push that commit then, but before a check that posts its result
    to the commit, such as `make local-check`: GitHub must have the commit first.
+   A result that the author has for this same commit counts. While a check of
+   the author runs, wait for it before you change a file.
 5. **Open the PR**, or update the one that exists. Write its body with the
    `pr` skill. Where you do not have that skill, say what changed, how to undo
    it, and what does not come back. The evidence names each required check
-   with its result, each check you added, and what did not run and why. Then
-   wait for the CI. A failure there goes through the same table. For each failure
-   of the CI, or of a `local/` status, that the table lets you leave, give the body this line, all on one
-   line. The done gate reads it, and a new commit needs a new one:
+   with its result, each check you added, and what did not run and why. While
+   the CI or a judge still works, the verdict is "👀 look first", with that as
+   the reason. Then wait for the CI. A failure there goes through the same
+   table. For each failure of the CI, or of a `local/` status, that the table
+   lets you leave, give the body this line, all on one line. A script can read
+   it there, and a new commit needs a new one:
    ``Left red: `<check>` at <commit>: <link to the run or issue that proves it is flaky or known>``.
    It covers a check that failed or timed out. Start one again that was
    cancelled or did not start.
@@ -71,8 +75,10 @@ command, or no answer from it, the policy is `ask`.
    Two rules come before the table. A PR that ends a feature toggle needs the
    go under every policy. When you changed product code in step 4, you are an
    author too, so after step 5 a fresh sub-agent judges the PR (the `debrief`
-   skill, "Second judge"). When you cannot start one, the agent that started
-   you starts it.
+   skill, "Second judge"). Product code is every file that the change delivers,
+   also a script or a skill, but not a test. When you cannot start a sub-agent,
+   end with a report that asks for the judge: the agent that started you starts
+   it, and merges or asks by the table.
 
    To merge, use [the repository's method](#the-merge-method). To ask, give
    the PR, what changes for its users, what no check covered, each failure you
@@ -91,6 +97,8 @@ command, or no answer from it, the policy is `ask`.
    is merged.
 
 After the merge, the agent that made the worktree removes it, with its branch.
+When you rebased or amended the branch, give that agent the old and the new
+commit, because a branch on top of it needs them for its own rebase.
 Where the repository has `scripts/good_to_ship.py`, run its `last-good` after
 the merge. When that commit is more than a day old, propose `/green-main` to the
 user in your report.
@@ -137,7 +145,9 @@ flaky `local/` check again, because that can turn it green.
 
 A fault that you found by reading, and that no check shows, goes through the
 same table when the change brought it. When the request does not say what the
-product must do there, name the gap in the PR and in your question.
+product must do there, name the gap in the PR and in your question. A small
+fault that you find after the checks passed, and that breaks nothing for a
+user, can stay: name it in the PR.
 
 ## What lands alone
 
