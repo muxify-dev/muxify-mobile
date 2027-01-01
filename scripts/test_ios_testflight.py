@@ -385,7 +385,8 @@ class IosScriptsTest(unittest.TestCase):
         for name in ('ios-install', 'ios-install.mk', 'ios-testflight', 'ios-testflight.mk', 'local_check.py',
                      'shared-scripts'):
             shutil.copy(SCRIPTS/name, self.originals/name)
-        shutil.copy(SCRIPTS/'good_to_ship.py', self.originals/'good_to_ship.py')
+        for name in 'good_to_ship.py', 'ship_parts.py':
+            shutil.copy(SCRIPTS/name, self.originals/name)
         shutil.copytree(SCRIPTS.parent/'.agents', self.originals.parent/'.agents')
         git(self.originals.parent, 'init', '-q')
         git(self.originals.parent, 'add', '.')
@@ -478,6 +479,18 @@ class IosScriptsTest(unittest.TestCase):
         self.assertIn('green-main/agents/openai.yaml is missing', result.stderr)
         self.assertIn('The link .claude/skills/green-main is missing', result.stderr)
         self.assertEqual(self.run_script('update').returncode, 0)
+        self.assertEqual(self.run_script('check').returncode, 0)
+
+    def test_a_copy_of_good_to_ship_gets_the_file_that_it_needs_also_when_nobody_names_it(self):
+        self.assertEqual(self.run_script('update', 'good_to_ship.py').returncode, 0)
+        ran = subprocess.run([sys.executable, '-I', str(self.copies/'good_to_ship.py')], capture_output=True, text=True)
+        self.assertIn('last-good', ran.stderr)
+        self.assertFalse((self.copies/'__pycache__').exists())
+        # A copy from before ship_parts.py.
+        (self.copies/'ship_parts.py').unlink()
+        self.assertEqual(self.run_script('check').returncode, 1)
+        self.assertEqual(self.run_script('update').returncode, 0)
+        self.assertTrue((self.copies/'ship_parts.py').exists())
         self.assertEqual(self.run_script('check').returncode, 0)
 
     def test_check_names_a_changed_copy_and_changes_nothing(self):

@@ -13,7 +13,7 @@ import release_risks
 
 def landing(name, full_run=None, body='🚪 $\\color{green}\\textsf{two-way}$ · 💥 none', said=''):
     return {'sha': name * 9, 'title': 'Landing ' + name, 'pull': {'number': ord(name), 'body': body} if body is not None else None,
-            'full_run': full_run and {'state': full_run, 'description': said}}
+            'status': full_run and {'state': full_run, 'description': said}}
 
 
 class Away:
