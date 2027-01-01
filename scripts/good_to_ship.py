@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# good_to_ship.py 1 - the original is muxify-dev/muxify-mobile scripts/good_to_ship.py; fix it there, then copy it.
+# good_to_ship.py 2 - the original is muxify-dev/muxify-mobile scripts/good_to_ship.py; fix it there, then copy it.
 """Says which commit of the default branch is good, as the commit status "good-to-ship" on GitHub.
 
     python3 -I scripts/good_to_ship.py claim                  takes the full run of HEAD, or renews it; exit 3 when
@@ -32,8 +32,11 @@ import subprocess
 import sys
 import time
 
-CONTEXT = 'good-to-ship'
-BY_HAND = 'Set by hand: '
+# A copy of this script runs in repositories that do not ignore __pycache__, and a release wants a clean tree.
+sys.dont_write_bytecode = True
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import ship_parts
+
 CLAIM_ENDS = datetime.timedelta(hours=1)
 RENEW_SECONDS = 20 * 60
 SETTLE_SECONDS = 4
@@ -72,7 +75,7 @@ class GitHub:
         after = []
         for _ in range(PAGES):
             answer = json.loads(run('gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'repo={repo}',
-                                    '-f', 'context=' + CONTEXT, '-f', 'query=' + HISTORY, *after))
+                                    '-f', 'context=' + ship_parts.GOOD, '-f', 'query=' + HISTORY, *after))
             page = answer['data']['repository']['defaultBranchRef']['target']['history']
             for node in page['nodes']:
                 yield {'sha': node['oid'], 'date': moment(node['committedDate']),
@@ -82,7 +85,7 @@ class GitHub:
             after = ['-f', 'after=' + page['pageInfo']['endCursor']]
 
     def post(self, sha, state, description, link=None):
-        run('gh', 'api', '--silent', 'repos/{owner}/{repo}/statuses/' + sha, '-f', 'context=' + CONTEXT,
+        run('gh', 'api', '--silent', 'repos/{owner}/{repo}/statuses/' + sha, '-f', 'context=' + ship_parts.GOOD,
             '-f', 'state=' + state, '-f', 'description=' + description[:140],
             *(['-f', 'target_url=' + link] if link else []))
 
@@ -110,10 +113,6 @@ def run_of(status):
     return found and found.group(1)
 
 
-def by_hand(status):
-    return bool(status) and status['state'] == 'SUCCESS' and (status['description'] or '').startswith(BY_HAND)
-
-
 def live_claims(history, now):
     return [(moment(commit['status']['createdAt']), run_of(commit['status']) or '', commit) for commit in history
             if commit['status'] and commit['status']['state'] == 'PENDING'
@@ -131,7 +130,7 @@ def claim(github, checkout, now, sleep=time.sleep):
     history = list(github.history())
     if sha not in [commit['sha'] for commit in history]:
         raise Refused('HEAD is not a new commit of the default branch: check out origin/HEAD first')
-    if any(commit['sha'] == sha and by_hand(commit['status']) for commit in history):
+    if any(commit['sha'] == sha and ship_parts.by_hand(commit['status']) for commit in history):
         raise Refused('a person marked %s as good by hand, and a full run does not write over that. Use unmark first' % sha[:9])
     for other in live_claims(history, now()):
         if other[1] != mine:
@@ -180,13 +179,13 @@ def decide(github, checkout, commit, state, reason):
     if not reason.strip():
         raise Refused('say why: the reason is all that others see')
     sha = checkout.full(commit)
-    github.post(sha, state, (BY_HAND if state == 'success' else 'Taken away by hand: ') + reason.strip())
+    github.post(sha, state, (ship_parts.BY_HAND if state == 'success' else 'Taken away by hand: ') + reason.strip())
     return 'good_to_ship: %s is %s by hand' % (sha[:9], 'marked as good' if state == 'success' else 'free again,')
 
 
 def last_good(github, now):
     for behind, commit in enumerate(github.history()):
-        if commit['status'] and commit['status']['state'] == 'SUCCESS':
+        if ship_parts.marked(commit['status']):
             hours = (now() - commit['date']).total_seconds() / 3600
             return '%s is good: %d h old, %d commits behind the newest. %s' % (
                 commit['sha'], hours, behind, commit['status']['description'])

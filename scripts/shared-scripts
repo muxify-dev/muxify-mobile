@@ -1,5 +1,5 @@
 #!/bin/bash
-# shared-scripts 6 - the original is muxify-dev/muxify-mobile scripts/shared-scripts; fix it there, then copy it.
+# shared-scripts 7 - the original is muxify-dev/muxify-mobile scripts/shared-scripts; fix it there, then copy it.
 #
 # Keeps the copies of the shared scripts in this repo the same as their originals in muxify-dev/muxify-mobile.
 #
@@ -14,7 +14,7 @@
 # The full run, the landing and the release report are shared too: good_to_ship.py, release_risks.py, and the skills
 # green-main and land-on-main, which go to .agents/skills with links in .claude/skills. They change how a repo works, so a repo gets them only by name:
 # scripts/shared-scripts update good_to_ship.py release_risks.py green-main land-on-main. After that, check and update without
-# names look at them too.
+# names look at them too. ship_parts.py comes with good_to_ship.py and release_risks.py, which do not run without it.
 #
 # To start in a new repo, copy this file into scripts/, then run update.
 # SHARED_SCRIPTS_FROM=<folder> takes the originals from a clone's scripts/ folder, and not from GitHub.
@@ -25,7 +25,7 @@ cd "$(dirname "$0")/.." || exit 1
 REPO=muxify-dev/muxify-mobile
 FILES=(ios-install ios-install.mk ios-testflight ios-testflight.mk local_check.py shared-scripts)
 # A file of a skill is <skill>/<file>.
-BY_NAME=(release_risks.py good_to_ship.py green-main/SKILL.md green-main/agents/openai.yaml land-on-main/SKILL.md land-on-main/SETS.md)
+BY_NAME=(release_risks.py good_to_ship.py ship_parts.py green-main/SKILL.md green-main/agents/openai.yaml land-on-main/SKILL.md land-on-main/SETS.md)
 TMP=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
@@ -99,6 +99,10 @@ main() {
       [ ! -e "$wanted" ] || chosen+=("$file")
     done
   fi
+  case " ${chosen[*]} " in
+    *" ship_parts.py "*) ;;
+    *" good_to_ship.py "* | *" release_risks.py "*) chosen+=(ship_parts.py) ;;
+  esac
   FILES=("${chosen[@]}")
 
   # Read every original first, so that a lost connection changes nothing more.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# release_risks.py 4 - the original is muxify-dev/muxify-mobile scripts/release_risks.py; fix it there, then copy it.
+# release_risks.py 5 - the original is muxify-dev/muxify-mobile scripts/release_risks.py; fix it there, then copy it.
 """Shows what you risk when you release a commit. It decides nothing: a commit with no full run can go out too.
 
     python3 -I scripts/release_risks.py [<commit>]         the risks of the commit, HEAD without one
@@ -22,12 +22,16 @@ has no terminal: show the report to the person who decides, and set it only afte
 import concurrent.futures
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
 
-GOOD = 'good-to-ship'
-BY_HAND = 'Set by hand: '
+# A copy of this script runs in repositories that do not ignore __pycache__, and a release wants a clean tree.
+sys.dont_write_bytecode = True
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import ship_parts
+
 PAGES = 3
 NO_BASE = 50
 SHOWN = 8
@@ -75,7 +79,7 @@ def results(commit):
             workflow = (node['checkSuite'] or {}).get('workflowRun')
             name = '%s / %s' % (workflow['workflow']['name'], node['name']) if workflow else node['name']
             result = node['conclusion'] or 'PENDING'
-        if name != GOOD and result not in ('SKIPPED', 'NEUTRAL'):
+        if name != ship_parts.GOOD and result not in ('SKIPPED', 'NEUTRAL'):
             yield name, {'SUCCESS': 'passed', 'PENDING': 'running', 'EXPECTED': 'running', 'CANCELLED': 'cancelled'}.get(result, 'failed')
 
 
@@ -92,11 +96,11 @@ class GitHub:
         """The commit and those before it, newest first, as far as the last one that passed the full run."""
         found, after = [], {}
         for _ in range(PAGES):
-            page = self.ask(HISTORY, oid=sha, context=GOOD, **after)['history']
+            page = self.ask(HISTORY, oid=sha, context=ship_parts.GOOD, **after)['history']
             for node in page['nodes']:
                 pulls = node['associatedPullRequests']['nodes']
                 found.append({'sha': node['oid'], 'title': node['message'].split('\n')[0],
-                              'full_run': (node['status'] or {}).get('context'), 'pull': pulls[0] if pulls else None})
+                              'status': (node['status'] or {}).get('context'), 'pull': pulls[0] if pulls else None})
                 if passed(found[-1]):
                     return found
             if not page['pageInfo']['hasNextPage']:
@@ -132,17 +136,9 @@ class Checkout:
         return tag, self.full(tag)
 
 
-def marked(commit):
-    return bool(commit['full_run']) and commit['full_run']['state'] == 'SUCCESS'
-
-
-def by_hand(commit):
-    return marked(commit) and (commit['full_run']['description'] or '').startswith(BY_HAND)
-
-
 def passed(commit):
     """The full run passed. A mark that a person set can ship too, but it tested nothing."""
-    return marked(commit) and not by_hand(commit)
+    return ship_parts.marked(commit['status']) and not ship_parts.by_hand(commit['status'])
 
 
 def known(read):
@@ -162,19 +158,19 @@ def some(lines):
 
 
 def full_run(history):
-    newest = history[0]['full_run']
+    newest = history[0]['status']
     if passed(history[0]):
         return ['passed on this commit']
-    if by_hand(history[0]):
+    if ship_parts.by_hand(history[0]['status']):
         newest = {'state': None, 'description': newest['description'][0].lower() + newest['description'][1:]}
     said = {'PENDING': 'runs now on this commit', 'FAILURE': 'FAILED on this commit'}.get((newest or {}).get('state'), 'none on this commit')
     lines = [said + (': ' + newest['description'] if newest and newest['description'] else '')]
     good = next((place for place, commit in enumerate(history) if passed(commit)), None)
     lines.append('no commit before it has passed one' if good is None else
                  'the last one that passed is %s, %d commits back' % (history[good]['sha'][:9], good))
-    red = next((commit for commit in history[1:good] if commit['full_run'] and commit['full_run']['state'] == 'FAILURE'), None)
+    red = next((commit for commit in history[1:good] if commit['status'] and commit['status']['state'] == 'FAILURE'), None)
     if red:
-        lines.append('%s FAILED on %s: %s' % ('the last one before it' if good is None else 'a later one', red['sha'][:9], red['full_run']['description']))
+        lines.append('%s FAILED on %s: %s' % ('the last one before it' if good is None else 'a later one', red['sha'][:9], red['status']['description']))
     return lines
 
 
@@ -274,8 +270,8 @@ def main(args):
         return 2
     github = GitHub()
     history = known(lambda: github.history(sha))[0] if ask else None
-    if history and marked(history[0]):
-        print('%s is good to ship. %s.' % (sha[:9], history[0]['full_run']['description']))
+    if history and ship_parts.marked(history[0]['status']):
+        print('%s is good to ship. %s.' % (sha[:9], history[0]['status']['description']))
         return 0
     print(page(sha, report(github, checkout, sha)), flush=True)
     return 0 if not ask or agreed() else 5
