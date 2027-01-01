@@ -1,5 +1,5 @@
 ---
-# land-on-main 4 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
+# land-on-main 5 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
 name: land-on-main
 description: "Land finished work in a repository that lands once (its merge policy is `ask`, or it has `.agents/skills/land-on-main`): an agent that did not write the change checks the whole branch, writes its PR, and merges it or asks for the go, as the merge policy says. Use when the work on a branch is built, when the user says to land it, or when they give the go for a PR that waits."
 ---
@@ -40,24 +40,21 @@ command, or no answer from it, the policy is `ask`.
    Solve a conflict when the intent of both sides is clear, and ask the user
    when it is not. A rebased branch needs a push with `--force-with-lease`, at
    the time that step 4 gives. When another person has commits on the branch,
-   merge the default branch into it instead. When the default branch moves
-   after the checks, use this same step again: no conflict and no effect on
-   the results means that the results still count, also where the project asks
-   for a rebase before the checks. Say in the PR which newer commits you
-   looked at. Done when git can merge the branch with no conflict.
+   merge the default branch into it instead. Done when git can merge the branch with no conflict.
 4. **Run the checks.** [Find them](#the-checks), run them on the last commit,
    and handle each failure [by its cause](#a-failed-check). When you change
    the code, run again each check that the change can affect. Done when each
    required check passed, or its failure is one that the table lets you name
-   and leave. Push that commit then, but before a check that posts its result
-   to the commit, such as `make local-check`: GitHub must have the commit first.
+   and leave. Push the commit after the quick checks and before the slow ones,
+   so that step 5 can start. A check that posts its result to the commit, such
+   as `make local-check`, needs the commit on GitHub first.
    A result that the author has for this same commit counts. While a check of
    the author runs, wait for it before you change a file. When you already know
    that you will change the commit, ask the author to stop that check, and wait
    for the check when you cannot ask.
-5. **Open the PR**, or update the one that exists. Open it as soon as the
-   commit is pushed, while the slow checks of step 4 still run, so that the CI
-   works at the same time. Write its body with the `pr` skill. You judge this
+5. **Open the PR**, or update the one that exists. Open it while the
+   slow checks of step 4 still run, so that the CI works at the same time. When
+   you already know that you will change the commit, change it first. Write its body with the `pr` skill. You judge this
    PR: steps 2 to 4 are your assessment, so make no debrief for it. Where you
    do not have that skill, say what changed, how to undo it, and what does not
    come back. The evidence names each required check with its result, each
@@ -82,13 +79,20 @@ command, or no answer from it, the policy is `ask`.
    | `ask-on-any-risk` | merges when the verdict is "✅ rather safe", else asks |
    | `ask-on-big-risk` | merges when the 🚪 door and the 🔬 verification are green, else asks |
 
+   When the default branch moved after the checks, `ask` has its own rule in
+   step 7. With another policy, look at the newer commits. The results still
+   count when git has no conflict and those commits cannot change a result,
+   also where the project asks for a rebase before the checks. Name those
+   commits in the PR. Otherwise go back to step 3.
+
    Two rules come before the table. A PR that ends a feature toggle needs the
    go under every policy. When you changed product code in step 4, you are an
    author too, so after step 5 a fresh sub-agent judges the PR (the `debrief`
    skill, "Second judge"). Where you do not have that skill, give it the
    request, the PR and the worktree, and ask what can break and if the verdict
    is right. Product code is every file that the change delivers,
-   also a script or a skill, but not a test. When you cannot start a sub-agent,
+   also a script or a skill, but not a test. When the judge finds only small
+   faults that break nothing for a user, name them in the PR and go on. When you cannot start a sub-agent,
    end with a report that asks for the judge: the agent that started you starts
    it, and merges or asks by the table.
 
