@@ -65,6 +65,17 @@ class LocalCheckTests(unittest.TestCase):
         self.assertEqual(self.run_check('true')[0], 0)
         self.assertEqual(self.posted(), ['pending', 'success'])
 
+    def test_a_make_that_only_shows_its_commands_posts_nothing(self):
+        (self.work.parent/'Makefile').write_text('check:\n\t%s -I %s local/test -- $(MAKE) -f ../Makefile inner\ninner:\n\ttrue\n'
+                                                 % (sys.executable, SCRIPT))
+        env = {key: value for key, value in self.env.items() if key not in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL')}
+        for options, posted in ((['-n'], []), (['-n', '-j2'], []), (['-t'], []), (['-s', '-j2', 'NAME=n'], ['pending', 'success'])):
+            with self.subTest(options):
+                result = subprocess.run(['make', '-f', '../Makefile', *options, 'check'], cwd=self.work, env=env,
+                                        capture_output=True, text=True, timeout=60)
+                self.assertEqual(self.posted(), posted, result.stdout + result.stderr)
+                self.assertEqual(result.returncode == 0, bool(posted))
+
     def test_a_failure_is_posted_and_fails_the_script(self):
         self.assertEqual(self.run_check('exit 3')[0], 1)
         self.assertEqual(self.posted(), ['pending', 'failure'])
