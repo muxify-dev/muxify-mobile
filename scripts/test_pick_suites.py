@@ -1,4 +1,4 @@
-"""Tests of .claude/skills/verify/scripts/pick-suites.py, on a tree of fake suites: python3 -I -m unittest discover -s
+"""Tests of scripts/pick-suites.py, on a tree of fake suites: python3 -I -m unittest discover -s
 scripts -p 'test_*.py'"""
 
 import contextlib
@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-SCRIPT = pathlib.Path(__file__).resolve().parent.parent/'.claude/skills/verify/scripts/pick-suites.py'
+SCRIPT = pathlib.Path(__file__).resolve().parent/'pick-suites.py'
 spec = importlib.util.spec_from_file_location('pick_suites', SCRIPT)
 pick = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pick)

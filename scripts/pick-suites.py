@@ -16,7 +16,7 @@ command. A suite that the branch changed itself (its own .sh, .swift or .ts file
 also gets a `repeat:` line: the command that proves it with 5 runs under load (`--repeat 5`, MUXIFY_E2E_TIME_SCALE=2).
 For changed src/ files it prints the Jest command, which needs no simulator. A counted
 path that no suite proves goes to stderr: grep e2e/*.sh for its terms, and add it to a proves line.
-The feature files in ../features/ group the suites by feature with a `Suites:` line. They do not pick.
+The feature files in docs/verify/ group the suites by feature with a `Suites:` line. They do not pick.
 """
 
 import fnmatch
@@ -25,9 +25,8 @@ import re
 import subprocess
 import sys
 
-SKILL = pathlib.Path(__file__).resolve().parents[1]
-REPO = SKILL.parents[2]
-FEATURES = SKILL/'features'
+REPO = pathlib.Path(__file__).resolve().parents[1]
+FEATURES = REPO/'docs/verify'
 E2E = REPO/'e2e'
 # The smoke suite: it opens Home and the Terminal Screen, types, and goes back
 # (journey:open-session). It runs with the suites of every change.

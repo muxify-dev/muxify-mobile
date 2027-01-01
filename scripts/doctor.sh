@@ -1,7 +1,7 @@
 #!/bin/bash
 # Read-only: tells whether this checkout is ready for an e2e run. Exit 1 when it is not.
 # It boots no simulator, starts no process, and changes no file.
-repo=$(cd "$(dirname "$0")/../../../.." && pwd -P)
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
 status=0
 bad() { echo "NOT READY  $*"; status=1; }
 ok() { echo "ok         $*"; }

@@ -43,7 +43,7 @@
 # issue as one more run, "jest". They do not run in parallel with each other,
 # so that the time of a device suite stays a fair verdict.
 #
-# It needs what a run of e2e/run.sh needs (the verify skill, "Launch"): the
+# It needs what a run of e2e/run.sh needs (docs/verify.md, "Launch"): the
 # Debug app on the iPhone and iPad simulators, and the Host CLI. Metro on port 8081 must
 # serve its worktree: when no Metro runs, it starts one and stops it at the end.
 # The run always uses port 8081. When a Metro of another checkout holds the port, the run waits for it

@@ -3,7 +3,7 @@
     python3 -I e2e/host_cli.py check <build/host-cli folder>   exit 1, with the reason and the build command, when not
     python3 -I e2e/host_cli.py check <build/host-cli folder> --published   also when cli-latest is a newer build
 
-e2e/sandbox.sh, e2e/lib/host-server-sandbox.ts and the verify skill's doctor ask it.
+e2e/sandbox.sh, e2e/lib/host-server-sandbox.ts and scripts/doctor.sh ask it.
 
 The suites test the app against a real `muxify server` from a build/host-cli folder of the desktop repository. A build
 older than the protocol the app's tests are written against fails suites far from the cause: a missing field in the

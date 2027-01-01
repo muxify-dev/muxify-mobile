@@ -64,7 +64,7 @@
 # `--repeat N` runs each named suite N times, in a random order that mixes the
 # suites, and each run keeps its own log (<suite>.run<k>.log). It is the proof of
 # a changed suite: a suite can pass one run and fail one run in three
-# (verify skill, step 7). It runs no second try of its own. The summary ends with
+# (docs/verify.md, step 7). It runs no second try of its own. The summary ends with
 # a tally for each suite, and each row of results.json has a `repeat` field, the
 # number of the run (null with no --repeat). It needs named suites or --failed.
 #

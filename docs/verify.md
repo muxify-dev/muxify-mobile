@@ -1,13 +1,8 @@
----
-name: verify
-description: Prove a change in the Muxify Mobile app on the iPhone simulator with the e2e suites in e2e/, and pick the suites for the changed files. Use after you change app behaviour, when an e2e suite fails, or before merge to run the suites of the branch.
----
-
 # Verify Muxify Mobile
 
-Muxify Mobile is an Expo app for iOS. The suites in `e2e/` drive its Debug build on one shared iOS simulator with `agent-device`. Each suite runs against a throwaway Host that `e2e/sandbox.sh` makes on this Mac: its own tmux server, Config, sshd and Host CLI stub. `e2e/run.sh` runs the suites one at a time and gives each a verdict. This skill tells you which suites to run, and when. `e2e/README.md` is the source of truth for the harness. Read it before you add or change a suite. Use the harness for every proof, and write no harness of your own.
+Muxify Mobile is an Expo app for iOS. The suites in `e2e/` drive its Debug build on one shared iOS simulator with `agent-device`. Each suite runs against a throwaway Host that `e2e/sandbox.sh` makes on this Mac: its own tmux server, Config, sshd and Host CLI stub. `e2e/run.sh` runs the suites one at a time and gives each a verdict. This document tells you which suites to run, and when. `e2e/README.md` is the source of truth for the harness. Read it before you add or change a suite. Use the harness for every proof, and write no harness of your own.
 
-The terms in this skill are from `CONTEXT.md`: Host, Home, Topic, Session, Window, Pane, Terminal Screen, Key Row, Chat View.
+The terms in this document are from `CONTEXT.md`: Host, Home, Topic, Session, Window, Pane, Terminal Screen, Key Row, Chat View.
 
 ## The loop
 
@@ -15,7 +10,7 @@ A run of every suite takes more than an hour and holds the simulator that all ag
 
 1. Run every simulator command as `scripts/ios-sim run iphone -- <cmd>`. When your own instructions name a tool that reserves a simulator and sets `SIMULATOR_UDID`, use that tool in place of `scripts/ios-sim` in every command here. `scripts/ios-sim` waits until no other agent holds the simulator, then holds it for you. A command that takes more than 10 minutes goes to your agent tool's background task, never to `nohup` or `&`: the lease follows your agent process. When you finish with the simulator, run `scripts/ios-sim release iphone`.
 2. Test without the simulator first. Run `pnpm exec jest --findRelatedTests <changed src files>` and `pnpm exec tsc --noEmit`. When `pick-suites.py` names a `jest:` suite, run it with `bash e2e/run.sh jest:<name>`, for example `bash e2e/run.sh jest:control-mode`. Do not use `scripts/ios-sim` and do not run `pnpm e2e:<name>` for it: the runner gives the suite its own throwaway tmux folder, which a tmux suite needs, and it keeps the verdict and the evidence. A run of only `jest:` suites uses no simulator.
-3. Pick the suites. Run `.claude/skills/verify/scripts/pick-suites.py`. It reads the changed files against `master` and prints, for each file, the suites whose `e2e proves:` line matches it, then the smoke suite, which runs with every change. Run the suites that it names. Some suites it marks `changed suite`: your branch changed the suite itself, its own `.sh`, `.swift` or `.ts` file or a file in `e2e/<suite>/`. It prints a `repeat` line for them. A single pass does not prove a changed suite, so run those with `--repeat 5` and `MUXIFY_E2E_TIME_SCALE=2`, in the command of that line. When it prints `no suite proves <path>` on stderr, grep `e2e/*.sh` for the file's terms, run the suite that asserts its behaviour, and add the path to that suite's `e2e proves:` line.
+3. Pick the suites. Run `scripts/pick-suites.py`. It reads the changed files against `master` and prints, for each file, the suites whose `e2e proves:` line matches it, then the smoke suite, which runs with every change. Run the suites that it names. Some suites it marks `changed suite`: your branch changed the suite itself, its own `.sh`, `.swift` or `.ts` file or a file in `e2e/<suite>/`. It prints a `repeat` line for them. A single pass does not prove a changed suite, so run those with `--repeat 5` and `MUXIFY_E2E_TIME_SCALE=2`, in the command of that line. When it prints `no suite proves <path>` on stderr, grep `e2e/*.sh` for the file's terms, run the suite that asserts its behaviour, and add the path to that suite's `e2e proves:` line.
 4. While you edit, run only those suites: `scripts/ios-sim run iphone -- bash e2e/run.sh <suite>`. A suite with `# e2e device: ipad` in its header runs on the iPad: `scripts/ios-sim run ipad -- bash e2e/run.sh <suite>`, and `pick-suites.py` prints that command. A run of named suites tries each suite one time. `--repeat N` runs each named suite N times, with a log for each run and a tally at the end.
 5. When a suite fails, read its evidence in `build/e2e/runs/<run>/` before you change code: `<suite>.log`, and in `<suite>.failure/` the `screen.png`, the accessibility tree `tree.txt`, `app-logs/`, and `threads.txt`, the stack of each app thread at the failure. Find the cause, change the code, then run `scripts/ios-sim run iphone -- bash e2e/run.sh --failed`. It runs only the suites that did not pass in the newest run. Do not run a suite again when it passed.
 6. Treat a FLAKY verdict as a bug: it fails the run unless a known-flake record at the suite excuses it. A FLAKY suite failed, then passed on a second try, so it depends on timing or on state that another suite left. Find the cause, or, when you cannot fix it now, write its record (`e2e/README.md`, "Verdicts"). A fix is proven when the suite passes 10 runs in a row, also with `MUXIFY_E2E_TIME_SCALE=2` (`e2e/README.md`, "Verdicts").
@@ -37,11 +32,11 @@ The app's saved Dev Host must point at this Mac. When the doctor says it does no
 
 ## Doctor
 
-Run `.claude/skills/verify/scripts/doctor.sh` first, and again whenever a run looks wrong. It is read-only: it boots no simulator and starts no process. It checks `TMUX` and `TMUX_PANE`, `scripts/ios-sim`, the `agent-device` version that `package.json` pins (`e2e/lib/agent-device-path.sh` says why; run it by hand as `pnpm exec agent-device`), the Host CLI, the Metro of this checkout, and that no other `e2e/run.sh` of this checkout runs. When the iPhone simulator is booted, it also checks the Debug app and the saved Dev Host. It shows the newest run and the suites that did not pass in it. Exit 1 means do not start a run yet.
+Run `scripts/doctor.sh` first, and again whenever a run looks wrong. It is read-only: it boots no simulator and starts no process. It checks `TMUX` and `TMUX_PANE`, `scripts/ios-sim`, the `agent-device` version that `package.json` pins (`e2e/lib/agent-device-path.sh` says why; run it by hand as `pnpm exec agent-device`), the Host CLI, the Metro of this checkout, and that no other `e2e/run.sh` of this checkout runs. When the iPhone simulator is booted, it also checks the Debug app and the saved Dev Host. It shows the newest run and the suites that did not pass in it. Exit 1 means do not start a run yet.
 
 ## Drive
 
-Each feature file in `features/` names its suites and how a suite drives the feature. Each suite names the files that it proves in an `# e2e proves:` header line (`features/README.md`). Start from `features/README.md`. In a new suite, follow "Rules for a suite" in `e2e/README.md`: name its entry of `e2e/catalogue.json`, run through `e2e/sandbox.sh`, wait with `agent-device wait` or `wait_until` from `e2e/wait.sh`, and press by role and label. `bash e2e/run.sh --list` gives the suite names.
+Each feature file in `docs/verify/` names its suites and how a suite drives the feature. Each suite names the files that it proves in an `# e2e proves:` header line (`docs/verify/README.md`). Start from `docs/verify/README.md`. In a new suite, follow "Rules for a suite" in `e2e/README.md`: name its entry of `e2e/catalogue.json`, run through `e2e/sandbox.sh`, wait with `agent-device wait` or `wait_until` from `e2e/wait.sh`, and press by role and label. `bash e2e/run.sh --list` gives the suite names.
 
 ## Evidence
 
@@ -58,8 +53,8 @@ When you start a process outside the harness, stop it by its PID. Before any `ki
 
 ## Helpers
 
-- `.claude/skills/verify/scripts/pick-suites.py [PATH ...]` prints the suites that prove the changed files, or the paths you give, the smoke suite, a `repeat` line for the suites that the branch changed, and the Jest command for the changed `src/` files.
-- `.claude/skills/verify/scripts/pick-suites.py --check` fails when a suite of `bash e2e/run.sh --list` is in no feature file, has no `e2e proves:` line, or has a glob that matches no tracked file. Run it after you add or rename a suite or a source file, and add the suite to its feature file.
-- `.claude/skills/verify/scripts/doctor.sh` is the read-only readiness check.
+- `scripts/pick-suites.py [PATH ...]` prints the suites that prove the changed files, or the paths you give, the smoke suite, a `repeat` line for the suites that the branch changed, and the Jest command for the changed `src/` files.
+- `scripts/pick-suites.py --check` fails when a suite of `bash e2e/run.sh --list` is in no feature file, has no `e2e proves:` line, or has a glob that matches no tracked file. Run it after you add or rename a suite or a source file, and add the suite to its feature file.
+- `scripts/doctor.sh` is the read-only readiness check.
 
-Keep the map true to the app with `/maintain-verification-skill`.
+Keep the map true to the app: a change of a feature also changes its feature file.
