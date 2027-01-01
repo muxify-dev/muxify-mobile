@@ -25,6 +25,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/wait.sh"
 . "$(dirname "$0")/slow-launch.sh"
+. "$(dirname "$0")/lib/keyboard.sh"
 ROOT=$MUXIFY_E2E_ROOT
 trap '[ -n "$RELAY" ] && kill $RELAY 2>/dev/null' EXIT
 
@@ -118,8 +119,9 @@ menu() {
 rename_to() {
   agent-device wait "label=\"$1\" editable=true" 8000 >/dev/null || fail "the name sheet did not open"
   agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
-  # A press while the keyboard lifts the sheet lands on a key, not on Save.
-  agent-device wait stable 500 8000 >/dev/null
+  # The typing takes the keyboard down for 2 to 3 s, and the sheet goes down with it. The screen can be still in that
+  # time, so wait for the keyboard itself: it lifts Save.
+  wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come back after the typing"
   agent-device press 'label="Save"' >/dev/null || fail "no Save on the name sheet"
   agent-device wait absent "label=\"$1\"" 8000 >/dev/null || fail "the name sheet did not close"
 }
@@ -213,14 +215,13 @@ sys.exit(grabber["y"] < nodes[0]["rect"]["height"] * 0.5 or any(n.get("type") ==
 save_without_waiting() {
   agent-device wait "label=\"$1\" editable=true" 8000 >/dev/null || fail "the name sheet did not open"
   agent-device fill "label=\"$1\" editable=true" "$2" >/dev/null || fail "could not type into $1"
-  agent-device wait stable 500 8000 >/dev/null
+  wait_until 10 "the keyboard up and still" keyboard_still || fail "the keyboard did not come back after the typing"
   if [ "$2" = left-b ]; then
     # iOS raises this sheet above the keyboard. Wait for its 40% detent
     # before saving so the swipe starts on the grabber, even on a slow run.
     if ! sheet_down; then
-      # Return can reach the field even when the driver reports a timeout.
-      # Check the sheet below before sending any further input.
-      agent-device keyboard enter >/dev/null || echo "Check whether Return reached the field"
+      # Tap the key. `keyboard enter` types Return, and the keyboard can then come back over the lowered sheet.
+      agent-device press 'label="return" role=key' >/dev/null || fail "could not press Return"
     fi
     wait_until 6 "the lowered rename sheet" sheet_down || fail "keyboard still up"
     agent-device wait stable 500 8000 >/dev/null || fail "sheet did not settle"
