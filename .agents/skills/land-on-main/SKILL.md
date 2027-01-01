@@ -1,5 +1,5 @@
 ---
-# land-on-main 6 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
+# land-on-main 7 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
 name: land-on-main
 description: "Land finished work in a repository that lands once (its merge policy is `ask`, or it has `.agents/skills/land-on-main`): an agent that did not write the change checks the whole branch, writes its PR, and merges it or asks for the go, as the merge policy says. Use when the work on a branch is built, when the user says to land it, or when they give the go for a PR that waits."
 ---
@@ -126,6 +126,8 @@ commit, because a branch on top of it needs them for its own rebase.
 Where the repository has `scripts/good_to_ship.py`, run its `last-good` after
 the merge. When it names no commit, or one that is more than a day old, propose
 `/green-main` to the user in your report, unless they said no to full runs.
+Where the repository has `scripts/ship-parts.ini`, do this for each part that
+the landing changed: `last-good --part <name>`.
 
 ## The checks
 

@@ -24,7 +24,7 @@ On a computer with `IOS_TESTFLIGHT_UPLOAD=asc` in its environment, the upload ne
 
 ## Shared scripts
 
-`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files, `scripts/local_check.py` and `scripts/shared-scripts` are the originals. Other repositories have copies, which `scripts/shared-scripts check` compares with `master` here and `scripts/shared-scripts update` renews. `update` also adds each shared file that a repository lacks. With file names, both look only at those files, as Muxify does for `local_check.py`. `scripts/good_to_ship.py`, `scripts/release_risks.py`, the `scripts/ship_parts.py` that both need, and the skills `green-main` and `land-on-main` in `.agents/skills` are originals too, but a repository gets those only when it names them. So keep each one free of anything about Muxify, and add a line to its test when you change it.
+`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files, `scripts/local_check.py` and `scripts/shared-scripts` are the originals. Other repositories have copies, which `scripts/shared-scripts check` compares with `master` here and `scripts/shared-scripts update` renews. `update` also adds each shared file that a repository lacks. With file names, both look only at those files, as Muxify does for `local_check.py`. `scripts/good_to_ship.py`, `scripts/release_risks.py`, the `scripts/ship_parts.py` that both need, and the skills `green-main` and `land-on-main` in `.agents/skills` are originals too, but a repository gets those only when it names them. So keep each one free of anything about Muxify, working in a repository with one app and in one with several (`scripts/ship_parts.py` explains the parts), and add a line to its test when you change it.
 
 ## Prove a change in the app
 
