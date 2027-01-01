@@ -18,13 +18,13 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 ## Upload to TestFlight
 
-`make testflight` uploads the next version of the app to App Store Connect, and `make testflight-cut` closes that version. Only the human runs them. Exit status 4 for `muxify.app` means that `ios/` is older than the version lines in `app.json`: delete `ios/` and run it again, and `expo prebuild` makes it new.
+`make testflight` uploads the next version of the app to App Store Connect. When the commit is not `good-to-ship`, it first shows its risks (`python3 -I scripts/release_risks.py`: the full run, the CI, what landed since, open bugs) and asks. Show that report to the human when you prepare such a release. `make testflight-cut` closes that version. Only the human runs them. Exit status 4 for `muxify.app` means that `ios/` is older than the version lines in `app.json`: delete `ios/` and run it again, and `expo prebuild` makes it new.
 
 On a computer with `IOS_TESTFLIGHT_UPLOAD=asc` in its environment, the upload needs no account in Xcode: an Apple Distribution certificate, an App Store profile for each app ID and the `asc` command do the work. The top of `scripts/ios-testflight` explains both ways.
 
 ## Shared scripts
 
-`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files, `scripts/local_check.py` and `scripts/shared-scripts` are the originals. Other repositories have copies, which `scripts/shared-scripts check` compares with `master` here and `scripts/shared-scripts update` renews. `update` also adds each shared file that a repository lacks. With file names, both look only at those files, as Muxify does for `local_check.py`. `scripts/good_to_ship.py` and the skills `green-main` and `land-on-main` in `.agents/skills` are originals too, but a repository gets those only when it names them. So keep each one free of anything about Muxify, and add a line to its test when you change it.
+`scripts/ios-install`, `scripts/ios-testflight`, their `.mk` files, `scripts/local_check.py` and `scripts/shared-scripts` are the originals. Other repositories have copies, which `scripts/shared-scripts check` compares with `master` here and `scripts/shared-scripts update` renews. `update` also adds each shared file that a repository lacks. With file names, both look only at those files, as Muxify does for `local_check.py`. `scripts/good_to_ship.py`, `scripts/release_risks.py` and the skills `green-main` and `land-on-main` in `.agents/skills` are originals too, but a repository gets those only when it names them. So keep each one free of anything about Muxify, and add a line to its test when you change it.
 
 ## Prove a change in the app
 

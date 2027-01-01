@@ -86,7 +86,7 @@ class IosTestflightTest(unittest.TestCase):
         git(self.repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
 
     def run_script(self, *args, cwd=None, **settings):
-        env = {k: v for k, v in os.environ.items() if k not in ('VERSION', 'NEXT', 'UPLOAD', 'TEAM', 'IOS_PREPARE',
+        env = {k: v for k, v in os.environ.items() if k not in ('VERSION', 'NEXT', 'UPLOAD', 'TEAM', 'RISKS', 'IOS_PREPARE',
                                                                 'IOS_TESTFLIGHT_UPLOAD', 'IOS_TESTFLIGHT_RUN')}
         env.update(PATH=f'{self.fake/"bin"}:{env["PATH"]}', FAKE=str(self.fake), HOME=str(self.root),
                    IOS_PROJECT='app/My App.xcodeproj', IOS_WORKSPACE='', IOS_SCHEME='app')
@@ -116,6 +116,17 @@ class IosTestflightTest(unittest.TestCase):
         self.assertEqual(self.options(), {'method': 'app-store-connect', 'destination': 'upload', 'uploadSymbols': True,
                                           'signingStyle': 'automatic', 'manageAppVersionAndBuildNumber': False})
         self.assertIn('Uploaded app 0.0.1 (2)', result.stderr)
+
+    def test_a_repo_with_the_release_report_uploads_only_after_a_yes(self):
+        (self.repo/'scripts/release_risks.py').write_text('import os, sys\nsys.exit(0 if os.environ.get("RISKS") == "seen" else 5)\n')
+        git(self.repo, 'add', '-A')
+        git(self.repo, 'commit', '-qm', 'the report')
+        self.assertEqual(self.run_script().returncode, 5)
+        self.assertEqual(self.calls(), [])
+        seen = self.run_script(RISKS='seen')
+        self.assertEqual(seen.returncode, 0, seen.stderr)
+        # An export sends nothing to Apple, so it asks nothing.
+        self.assertEqual(self.run_script(UPLOAD='0').returncode, 0)
 
     def test_upload_0_only_exports(self):
         result = self.run_script(UPLOAD='0')
@@ -398,7 +409,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = (self.copies/'ios-testflight').read_text().splitlines()
         original = (self.originals/'ios-testflight').read_text().splitlines()
-        self.assertRegex(copy[1], r'^# ios-testflight 4 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
+        self.assertRegex(copy[1], r'^# ios-testflight 5 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[2:], original[2:])
         self.assertTrue(os.access(self.copies/'ios-testflight', os.X_OK))
