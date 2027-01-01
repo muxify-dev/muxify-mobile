@@ -18,6 +18,10 @@ A run of every suite takes more than an hour and holds the simulator that all ag
 8. When that run fails, go back to step 5 with `--failed`.
 9. `make full-run` (`scripts/full-run.sh`) runs every suite, each on its own simulator, and the tailnet live test on the newest `master`, in a worktree of its own, one run at a time. It opens the GitHub issue "Full verify failed on master" on a failed suite and closes it on a pass. A FLAKY suite goes to its own issue only, `Flaky: <suite>` (`e2e/README.md`, "Flaky issues"). `MUXIFY_FULL_RUN_DRY_RUN=1` prints each `gh` command that writes and runs none. It updates itself from `origin/master`, and waits for port 8081 and for each simulator while an agent is at work; when none is free in time, it exits with 75 and there is no full run. `make full-run-status` says how old the last full run is. A release waits for a green full run: do not release while that issue is open. Before you start work, read that issue when it is open: a suite in it can fail on your branch for no reason of yours.
 
+## Full run
+
+`make full-run`: step 9 of the loop. It reports itself: it claims the newest commit of `master`, and when it ends it writes the commit status `good-to-ship` and the issue. Run it as a background task. It takes more than an hour, and it waits up to 3.5 hours for each simulator that an agent holds. `python3 -I scripts/good_to_ship.py last-good` names the newest commit that passed.
+
 ## Launch
 
 The harness launches nothing that you must keep alive. Before each suite, `e2e/run.sh` closes every agent-device session on the simulator, dismisses a system alert and stops the app. Each suite then opens the app with `agent-device open dev.muxify.app` and waits for a label that it asserts. `e2e/sandbox.sh` removes the sandbox when the suite ends, also when it fails.

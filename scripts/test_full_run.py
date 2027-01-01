@@ -91,6 +91,14 @@ if (tmp/'host-cli-old').exists():
     sys.exit('host_cli: older than cli-latest')
 '''
 
+# The scripts/good_to_ship.py of the checkout under test: another run has the claim when $TMP/claimed exists.
+GOOD_TO_SHIP = '''import os, pathlib, sys
+tmp = pathlib.Path(os.environ['TMP'])
+with open(tmp/'calls.txt', 'a') as calls:
+    print('good_to_ship', *sys.argv[1:], file=calls)
+sys.exit(3 if sys.argv[1] == 'claim' and (tmp/'claimed').exists() else 0)
+'''
+
 
 class FullRunTest(unittest.TestCase):
     def setUp(self):
@@ -111,6 +119,7 @@ class FullRunTest(unittest.TestCase):
         (self.checkout/'scripts/flaky_issues.py').write_text((SCRIPT.parent/'flaky_issues.py').read_text())
         (self.checkout/'scripts/ios-sim').write_text('#!/bin/bash\n' + textwrap.dedent(IOS_SIM).strip() + '\n')
         (self.checkout/'scripts/ios-sim').chmod(0o755)
+        (self.checkout/'scripts/good_to_ship.py').write_text(GOOD_TO_SHIP)
         (self.checkout/'e2e').mkdir()
         (self.checkout/'e2e/run.sh').write_text(RUN_SH)
         (self.checkout/'e2e/host_cli.py').write_text(HOST_CLI)
@@ -146,6 +155,46 @@ class FullRunTest(unittest.TestCase):
         self.assertFalse(any(call.startswith('build-app') for call in calls))
         self.assertTrue(any(call.startswith('gh issue close 12 --comment The full run on') for call in calls))
         self.assertFalse((self.tmp/'state/lock').exists())
+
+    def status_calls(self):
+        return [call for call in self.calls() if call.startswith('good_to_ship ')]
+
+    def master(self):
+        return subprocess.run(['git', '-C', str(self.checkout), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+                              check=True).stdout.strip()
+
+    def test_a_pass_claims_the_commit_before_the_suites_and_marks_it_good(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        calls = self.calls()
+        self.assertEqual(self.status_calls(), ['good_to_ship claim', 'good_to_ship good %s' % self.master()])
+        self.assertLess(calls.index('good_to_ship claim'), calls.index('ios-sim run iphone -- bash e2e/run.sh --no-jest'))
+
+    def test_a_failure_marks_the_commit_red_with_the_new_or_the_open_issue(self):
+        (self.tmp/'e2e-fails').touch()
+        self.run_script()
+        self.assertEqual(self.status_calls()[1:], ['good_to_ship red %s 13' % self.master()])
+        (self.tmp/'issue').touch()
+        self.run_script()
+        self.assertEqual(self.status_calls()[3:], ['good_to_ship red %s 12' % self.master()])
+
+    def test_a_claim_of_another_computer_ends_the_run_with_75_before_any_suite(self):
+        (self.tmp/'claimed').touch()
+        self.assertEqual(self.run_script().returncode, 75)
+        self.assertEqual(self.status_calls(), ['good_to_ship claim'])
+        self.assertFalse(any(call.startswith('ios-sim') for call in self.calls()))
+
+    def test_a_run_that_had_no_simulator_gives_the_claim_back(self):
+        (self.tmp/'lease-busy-iphone').touch()
+        (self.tmp/'lease-busy-ipad').touch()
+        self.assertEqual(self.run_script().returncode, 75)
+        self.assertEqual(self.status_calls()[1:], ['good_to_ship release %s' % self.master()])
+
+    def test_a_limited_run_and_a_dry_run_say_nothing_about_the_commit(self):
+        for limit in ('MUXIFY_FULL_RUN_DEVICES', 'ipad'), ('MUXIFY_FULL_RUN_SUITES', 'header'), \
+                ('MUXIFY_FULL_RUN_TAILNET', '0'), ('MUXIFY_FULL_RUN_DRY_RUN', '1'):
+            with self.subTest(limit=limit):
+                self.assertEqual(self.run_script_with(**dict([limit])).returncode, 0)
+                self.assertEqual(self.status_calls(), [])
 
     def test_the_app_and_the_suites_take_the_host_cli_that_was_checked_at_the_start_not_a_later_release(self):
         result = self.run_script_with(EXPO_PUBLIC_MUXIFY_CLI_BASE_URL='file:///old/')

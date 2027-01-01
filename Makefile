@@ -12,7 +12,8 @@ help:
 
 ## make full-run         the full run of master by hand: every e2e suite and the tailnet test (scripts/full-run.sh)
 # Run it as a background task: a run takes more than an hour. It opens the issue "Full verify failed on master" on a
-# failed suite, and exits with 75 when an agent held port 8081 or a simulator until the deadline.
+# failed suite, writes the commit status "good-to-ship", and exits with 75 when an agent held port 8081 or a simulator
+# until the deadline, or when a run on another computer has the claim.
 full-run:
 	bash scripts/full-run.sh
 
