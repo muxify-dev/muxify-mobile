@@ -464,7 +464,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = (repo/'.claude/skills/green-main/SKILL.md').read_text().splitlines()
         original = (self.originals.parent/'.agents/skills/green-main/SKILL.md').read_text().splitlines()
-        self.assertRegex(copy[1], r'^# green-main 1 - a copy of muxify-dev/muxify-mobile .agents/skills/green-main/SKILL.md '
+        self.assertRegex(copy[1], r'^# green-main \d+ - a copy of muxify-dev/muxify-mobile .agents/skills/green-main/SKILL.md '
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[:1] + copy[2:], original[:1] + original[2:])
         self.assertTrue((repo/'.agents/skills/green-main/agents/openai.yaml').exists())

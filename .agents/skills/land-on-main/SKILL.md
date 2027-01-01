@@ -16,8 +16,8 @@ command, or no answer from it, the policy is `ask`.
 ## Steps
 
 1. **Check that the repository lands once**: its policy is `ask`, or it has
-   `.agents/skills/land-on-main`. In any other repository, stop, and follow the
-   Definition of done. Only a user who asks for a landing there by name
+   `.agents/skills/land-on-main`. In any other repository, stop, and follow
+   its own rules for a PR, or the Definition of done in your instructions. Only a user who asks for a landing there by name
    changes that. When the user gave the go for a PR that waits, start at step
    7. Otherwise **take the role.** When you wrote no part of the change, you
    are the lander. When you wrote a part, start a fresh sub-agent as the
@@ -77,7 +77,9 @@ command, or no answer from it, the policy is `ask`.
    Two rules come before the table. A PR that ends a feature toggle needs the
    go under every policy. When you changed product code in step 4, you are an
    author too, so after step 5 a fresh sub-agent judges the PR (the `debrief`
-   skill, "Second judge"). Product code is every file that the change delivers,
+   skill, "Second judge"). Where you do not have that skill, give it the
+   request, the PR and the worktree, and ask what can break and if the verdict
+   is right. Product code is every file that the change delivers,
    also a script or a skill, but not a test. When you cannot start a sub-agent,
    end with a report that asks for the judge: the agent that started you starts
    it, and merges or asks by the table.

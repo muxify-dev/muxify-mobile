@@ -1,5 +1,5 @@
 ---
-# green-main 1 - the original is muxify-dev/muxify-mobile .agents/skills/green-main/SKILL.md; fix it there, then copy it.
+# green-main 2 - the original is muxify-dev/muxify-mobile .agents/skills/green-main/SKILL.md; fix it there, then copy it.
 name: green-main
 description: "Only when the user types /green-main. Check the whole default branch, repair what is red, and mark the commit that is good to ship."
 disable-model-invocation: true
@@ -65,7 +65,8 @@ its output.
    cause that you proved with a run.
 5. **Bring it back to green.** Each repair and each revert lands with the
    `land-on-main` skill, so the merge policy decides about it too. In a repository
-   that does not land once, it goes by the Definition of done.
+   that does not land once, it goes by its own rules for a PR, or by the
+   Definition of done in your instructions.
    - Repair first. When no picked check covered the fault, correct the map of
      `scripts/pick-checks`, where there is one, in the same landing.
    - Revert the landing after two repairs that failed, by you or by others, or
