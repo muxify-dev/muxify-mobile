@@ -224,6 +224,13 @@ card to open the Session when it is ready. A late answer cannot move the user.
 A Disconnect means "do not take me back", so the next cold start opens Home.
 _Avoid_: last session, resume point, saved state
 
+**Last Opened**:
+The Topic or the Session that the phone opened last, on any Host. There is one
+for the whole phone. The Attach writes it at each arrival, whichever way the
+user came. Unlike the Last Place, a Disconnect keeps it, and nothing opens it
+again. With **Mark Last Opened** on in Settings, Home tints its card (ADR 0115).
+_Avoid_: last place, recent, current card
+
 **Go to**:
 The field in the bar of Home, and the one list it shows in place of the
 sections while it has the keys. On Home the list has
@@ -307,7 +314,9 @@ Home does not show where the Attach is: no row shows its phase, and the closed
 Bench row hides every card below the line (ADR 0074). The row of the Session
 that the Attach is on looks like any other, and a swipe on it or its menu
 offers Disconnect. It is found by tmux's id of the Session, so a rename on the
-Mac keeps it.
+Mac keeps it. With Mark Last Opened on, Home tints the card of the Last Opened,
+or the closed Bench or No Topic row over it. The tint says where the user
+stopped, not that an Attach is there (ADR 0115).
 
 Home reserves a line below **Hosts** (ADR 0087). At 8 s the line names the slow Host in amber.
 At 18 s it says the Host does not answer. At 60 s it shows "No answer · Try now" in red.
@@ -577,7 +586,8 @@ _Avoid_: backlog, hidden Topics, overflow
 **Bench peek**:
 The Mac's card of its Location under the hidden Bench. The phone has none:
 Home does not show where the Attach is, and a closed Bench row shows only
-itself (ADR 0074).
+itself (ADR 0074). With Mark Last Opened on, a closed Bench row has the tint
+when the Last Opened is behind it, and does not name the card (ADR 0115).
 _Avoid_: current card, pinned card
 
 **Unread on visit**:

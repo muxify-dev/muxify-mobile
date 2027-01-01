@@ -66,7 +66,7 @@ jest.mock('@/topics/unread-on-visit', () => ({
 jest.mock('@/topics/host-writes', () => ({ wakeBoardSession: (...args: unknown[]) => mockWakeBoardSession(...args) }));
 
 const host: Host = { id: 'host', displayName: 'Host', address: 'host', port: 22, identityId: 'key' };
-const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [], pageTitles: [], listings: [] };
+const records: Records = { hosts: [host], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, lastOpened: null, places: [], phoneTabs: [], pageTitles: [], listings: [] };
 const topic: TopicDetail = {
   id: 'topic' as TopicId, label: 'Topic', state: 'live', note: null,
   agentPanes: [],

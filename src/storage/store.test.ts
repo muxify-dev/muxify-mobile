@@ -217,6 +217,7 @@ describe('load', () => {
       fingerprints: [],
       recentSessions: [],
       lastPlace: null,
+      lastOpened: null,
       places: [],
       phoneTabs: [],
       pageTitles: [],
@@ -233,6 +234,7 @@ describe('load', () => {
       fingerprints: [],
       recentSessions: [],
       lastPlace: null,
+      lastOpened: null,
       places: [],
       phoneTabs: [],
       pageTitles: [],
@@ -249,6 +251,7 @@ describe('load', () => {
       fingerprints: [],
       recentSessions: [],
       lastPlace: null,
+      lastOpened: null,
       places: [],
       phoneTabs: [],
       pageTitles: [],
@@ -315,6 +318,76 @@ describe('recent Sessions', () => {
     const store = createHostStore(file, secrets, ids());
 
     expect((await store.load()).recentSessions).toEqual([]);
+  });
+});
+
+describe('the Last Opened', () => {
+  const SHIP = { hostId: 'host1', owner: { kind: 'topic', topicId: 'ship' }, session: 'work' } as const;
+
+  it('is the last arrival on any Host, and a new store reads it', async () => {
+    const { file, secrets } = fakeStorage();
+    const store = createHostStore(file, secrets, ids(), clock());
+
+    await store.rememberLastOpened(SHIP);
+    await store.rememberLastOpened({ hostId: 'host2', owner: { kind: 'session', session: 'main' }, session: 'main' });
+
+    expect((await createHostStore(file, secrets).load()).lastOpened)
+      .toEqual({ hostId: 'host2', owner: { kind: 'session', session: 'main' }, session: 'main', at: '2026-01-01T00:00:02.000Z' });
+  });
+
+  it('tells each change, and nothing for the same arrival or a write of another record', async () => {
+    const { file, secrets } = fakeStorage();
+    const store = createHostStore(file, secrets, ids(), clock());
+    const heard = jest.fn();
+    const stop = store.subscribeLastOpened(heard);
+
+    await store.rememberLastOpened(SHIP);
+    const first = store.lastOpened();
+    expect(first).toMatchObject(SHIP);
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    await store.rememberLastOpened(SHIP);
+    await store.rememberSession('host1', 'work');
+    expect(store.lastOpened()).toBe(first);
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    await store.rememberLastOpened({ ...SHIP, session: 'play' });
+    expect(store.lastOpened()).toMatchObject({ owner: SHIP.owner, session: 'play' });
+    expect(heard).toHaveBeenCalledTimes(2);
+
+    stop();
+    await store.rememberLastOpened(SHIP);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays after a Disconnect, and goes with the Host it names', async () => {
+    const { file, secrets } = fakeStorage();
+    const store = createHostStore(file, secrets, ids());
+    const named = await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' });
+    const other = await store.saveHost({ host: HOST, identity: IDENTITY, credential: 'x' });
+    await store.rememberLastOpened({ ...SHIP, hostId: named.id });
+
+    await store.forgetLastPlace();
+    await store.removeHost(other.id);
+    expect((await store.load()).lastOpened).toMatchObject({ hostId: named.id });
+
+    await store.removeHost(named.id);
+    expect((await store.load()).lastOpened).toBeNull();
+    expect(store.lastOpened()).toBeNull();
+  });
+
+  it.each([
+    ['not an object', 'ship'],
+    ['without a Host', { owner: SHIP.owner, session: 'work', at: 'now' }],
+    ['with no owner', { hostId: 'host1', session: 'work', at: 'now' }],
+    ['with an empty Session', { ...SHIP, session: '', at: 'now' }],
+    ['without its time', SHIP],
+  ])('is none when the saved one is %s, and the Hosts stay', async (_, lastOpened) => {
+    const { file, secrets } = fakeStorage(JSON.stringify({ hosts: [{ ...HOST, id: 'host1', identityId: 'identity1' }], lastOpened }));
+
+    const records = await createHostStore(file, secrets).load();
+    expect(records.lastOpened).toBeNull();
+    expect(records.hosts).toHaveLength(1);
   });
 });
 

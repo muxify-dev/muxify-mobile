@@ -8,6 +8,7 @@ import {
   Text,
   UnevenRoundedRectangle,
   VStack,
+  ZStack,
 } from '@expo/ui/swift-ui';
 import {
   accessibilityAddTraits,
@@ -58,19 +59,42 @@ const SEPARATOR = StyleSheet.hairlineWidth;
  */
 const SEPARATOR_INSET = 16 + 24 + 12;
 
+/** How much of the accent the surface of the Last Opened has: the card stands out, and its grey Topic Note stays easy to read. */
+const MARKED_ALPHA = 0.16;
+
+/**
+ * What a row is drawn on: the grouped list's own surface, with a light accent
+ * tint over it on the Last Opened (ADR 0115). The system has no tinted
+ * surface, and a system colour has no alpha of its own, so the accent is a
+ * second layer.
+ */
+export function RowSurface({ palette, marked, top = 0, bottom = 0 }: { palette: Appearance; marked: boolean; top?: number; bottom?: number }) {
+  const corners = { topLeadingRadius: top, topTrailingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom };
+  const surface = <UnevenRoundedRectangle {...corners} modifiers={[foregroundColor(palette.rowSurface)]} />;
+  if (!marked) return surface;
+  return (
+    <ZStack>
+      {surface}
+      <UnevenRoundedRectangle {...corners} modifiers={[foregroundColor(palette.controlAccent), opacity(MARKED_ALPHA)]} />
+    </ZStack>
+  );
+}
+
 /**
  * One row of a Board group's card: its surface, its corners where the card
  * ends, and a separator under it where the card goes on. `gapBelow` is the
  * space under the card, on the row that ends it. The surface goes grey while
  * the row's Button is pressed, as a List row does.
  */
-export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, onFrame, children }: {
+export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, marked = false, onFrame, children }: {
   rowId: string;
   place: GroupPlace;
   palette: Appearance;
   gapBelow: number;
   /** A Host Problem dims the rows it keeps. */
   dimmed?: boolean;
+  /** The Last Opened: the whole surface has a light accent tint (ADR 0115). */
+  marked?: boolean;
   /** Told where the row is, only while the order wait asks (ADR 0083). */
   onFrame?: (frame: Frame) => void;
   children: ReactNode;
@@ -95,13 +119,7 @@ export function GroupedRow({ rowId, place, palette, gapBelow, dimmed = false, on
           )}
         </VStack>
         <Background.Content>
-          <UnevenRoundedRectangle
-            topLeadingRadius={top}
-            topTrailingRadius={top}
-            bottomLeadingRadius={bottom}
-            bottomTrailingRadius={bottom}
-            modifiers={[foregroundColor(palette.rowSurface)]}
-          />
+          <RowSurface palette={palette} marked={marked} top={top} bottom={bottom} />
         </Background.Content>
       </Background>
     </VStack>

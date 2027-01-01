@@ -8,6 +8,7 @@ import { HostFeed, type HostFeedState } from '@/components/home-host-feed';
 import { HostScreenRowView, type MoveRole, type RowActions } from '@/components/host-screen-row-view';
 import type { Appearance } from '@/constants/app-theme';
 import type { HostNaming } from '@/domain/host-mark';
+import { lastOpenedRow } from '@/domain/last-opened';
 import { onCards } from '@/domain/host-status';
 import { cardTitle, type HostScreenRow, type OpenableRow } from '@/domain/host-screen';
 import { findCardRow, moveTargetLabel, moveTargets, type HostPlace, type MoveTarget } from '@/domain/host-screen-move';
@@ -22,7 +23,7 @@ import { useHeldList, useViewport, useWaiting } from '@/hooks/use-touch-hold';
 import { useAnsweredBoards } from '@/hooks/use-answered-boards';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { toggled } from '@/lib/toggled';
-import type { Host as HostRecord } from '@/storage/records';
+import type { Host as HostRecord, LastOpened } from '@/storage/records';
 import type { BoardCard } from '@/topics/board-card';
 import type { SectionRow } from '@/components/home-section-rows';
 
@@ -37,6 +38,8 @@ export interface HomeBoardProps {
   hiddenHosts: readonly HostRecord[];
   /** How each shown Host is named on its rows, or null when only one Host is on and Home names none (ADR 0086). */
   namings: ReadonlyMap<string, HostNaming> | null;
+  /** The card to mark, or null while Mark Last Opened is off (ADR 0115). */
+  lastOpened: LastOpened | null;
   palette: Appearance;
   /** Whether this list is the view on show. False for the one on its way in: its rows are drawn as they come, and it has no ⋯ menu. */
   holding: boolean;
@@ -63,7 +66,7 @@ export interface HomeBoardProps {
  * is not live shows it on its cards and below Hosts, and a move
  * says its card in the bar's title, with its Cancel (ADR 0087).
  */
-export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHost, settles, onScrolled, onNotices, onHide, onMoving }: HomeBoardProps) {
+export function HomeBoard({ hosts, hiddenHosts, namings, lastOpened, palette, holding, toHost, settles, onScrolled, onNotices, onHide, onMoving }: HomeBoardProps) {
   const [feeds, setFeeds] = useState<Readonly<Record<string, HostFeedState>>>({});
   const [opened, setOpened] = useState<ReadonlySet<OpenableRow>>(new Set());
   /** The card the user moves: picked from its menu, until a target or Cancel is tapped. */
@@ -125,6 +128,8 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
     const present = new Set(newest.map((row) => row.id));
     return new Set(held.flatMap((row) => (row.kind === 'row' && !present.has(row.id) ? [row.id] : [])));
   }, [waiting, newest, held]);
+  // From the newest Listings and not through the Touch hold: a tint moves no row, so it shows at once.
+  const isLastOpened = useMemo(() => lastOpenedRow(boards, lastOpened), [boards, lastOpened]);
   const frameOf = (rowId: string) => (viewport.probing ? (frame: Frame) => viewport.frame(rowId, frame) : undefined);
   // Go Home: scroll to the first card of the Host. A Host that has answered with no card has none to scroll to.
   useEffect(() => {
@@ -162,11 +167,11 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
   const movingActions: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: toggleOpened };
   const listActions: RowActions = { onOpenSession: () => {}, onOpenTopic: () => {}, onToggle: toggleOpened };
 
-  const renderRow = (id: string, hostId: string | null | undefined, row: HostScreenRow, gone: boolean) => {
+  const renderRow = (id: string, hostId: string | null | undefined, row: HostScreenRow, gone: boolean, marked: boolean) => {
     const host = namings === null || hostId === null || hostId === undefined ? undefined : namings.get(hostId);
-    if (targetOf !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(id)} host={host} />;
+    if (targetOf !== null) return <HostScreenRowView row={row} palette={palette} actions={movingActions} move={moveRole(id)} host={host} marked={marked} />;
     const feed = hostId === null || hostId === undefined ? undefined : feeds[hostId];
-    if (feed === undefined) return <HostScreenRowView row={row} palette={palette} actions={listActions} host={host} />;
+    if (feed === undefined) return <HostScreenRowView row={row} palette={palette} actions={listActions} host={host} marked={marked} />;
     const actions: RowActions = { ...feed.actions, onToggle: toggleOpened };
     if (gone) {
       const applied = () => {
@@ -177,7 +182,7 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
       actions.onOpenTopic = applied;
       actions.onOpenBoardSession = applied;
     }
-    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} host={host} status={onCards(feed.status, row.kind === 'topic' ? 'topic' : 'session')} />;
+    return <HostScreenRowView row={row} palette={palette} attached={feed.attachedFor(row)} actions={actions} host={host} status={onCards(feed.status, row.kind === 'topic' ? 'topic' : 'session')} marked={marked} />;
   };
 
   return (
@@ -195,9 +200,10 @@ export function HomeBoard({ hosts, hiddenHosts, namings, palette, holding, toHos
         if (item.kind !== 'row') return null;
         const feed = item.hostId ? feeds[item.hostId] : undefined;
         const dimmed = onCards(feed?.status ?? null, item.row.kind === 'topic' ? 'topic' : 'session') !== undefined;
+        const marked = isLastOpened(item.hostId, item.row);
         return (
-          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} onFrame={frameOf(item.id)}>
-            {renderRow(item.id, item.hostId, item.row, goneIds?.has(item.id) === true)}
+          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={dimmed} marked={marked} onFrame={frameOf(item.id)}>
+            {renderRow(item.id, item.hostId, item.row, goneIds?.has(item.id) === true, marked)}
           </GroupedRow>
         );
       })}

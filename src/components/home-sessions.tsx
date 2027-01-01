@@ -8,6 +8,7 @@ import type { SectionRow } from '@/components/home-section-rows';
 import { HostScreenRowView, type RowActions } from '@/components/host-screen-row-view';
 import type { Appearance } from '@/constants/app-theme';
 import type { HostNaming } from '@/domain/host-mark';
+import { lastOpenedRow } from '@/domain/last-opened';
 import { onCards } from '@/domain/host-status';
 import { type HostBoard, sessionEntries, sessionsList } from '@/domain/one-list';
 import type { Frame } from '@/domain/viewport-probe';
@@ -17,7 +18,7 @@ import { useFrozenOrder } from '@/hooks/use-frozen-order';
 import { useAnsweredBoards } from '@/hooks/use-answered-boards';
 import { useShallowStable } from '@/hooks/use-shallow-stable';
 import { useHeldList, useViewport } from '@/hooks/use-touch-hold';
-import type { Host as HostRecord } from '@/storage/records';
+import type { Host as HostRecord, LastOpened } from '@/storage/records';
 
 export const SESSIONS_LIST_ID = 'sessions-list';
 
@@ -27,6 +28,8 @@ export interface HomeSessionsProps {
   hiddenHosts: readonly HostRecord[];
   /** How each shown Host is named on its rows, or null when only one Host is on (ADR 0086). */
   namings: ReadonlyMap<string, HostNaming> | null;
+  /** The Session row to mark, or null while Mark Last Opened is off (ADR 0115). */
+  lastOpened: LastOpened | null;
   palette: Appearance;
   /** Whether this list is the view on show. False for the one on its way in: its rows are drawn as they come, and it has no ⋯ menu. */
   holding: boolean;
@@ -48,7 +51,7 @@ export interface HomeSessionsProps {
  * Host's rows come from its feed; the list draws them through the Touch hold,
  * so a Session that is gone leaves only when no row under a finger moves.
  */
-export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, toHost, settles, onScrolled, onNotices, onHide }: HomeSessionsProps) {
+export function HomeSessions({ hosts, hiddenHosts, namings, lastOpened, palette, holding, toHost, settles, onScrolled, onNotices, onHide }: HomeSessionsProps) {
   const [feeds, setFeeds] = useState<Readonly<Record<string, HostFeedState>>>({});
   const onFeed = useCallback((state: HostFeedState) => setFeeds((had) => (had[state.host.id] === state ? had : { ...had, [state.host.id]: state })), []);
   const live = hosts.flatMap((host) => feeds[host.id] ?? []);
@@ -74,6 +77,7 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
   const newest = useMemo(() => build(units), [build, units]);
   const held = useHeldList(SESSIONS_LIST_ID, units, build, { holding, scope: 'sessions', newest, inputs: [], counts });
   const viewport = useViewport();
+  const isLastOpened = useMemo(() => lastOpenedRow(boards, lastOpened), [boards, lastOpened]);
   const frameOf = (rowId: string) => (viewport.probing ? (frame: Frame) => viewport.frame(rowId, frame) : undefined);
 
   useEffect(() => {
@@ -96,8 +100,9 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
         if (item.kind !== 'row') return null;
         const hostId = item.hostId;
         const feed = hostId == null ? undefined : feeds[hostId];
+        const marked = isLastOpened(hostId, item.row);
         return (
-          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={onCards(feed?.status ?? null, 'session') !== undefined} onFrame={frameOf(item.id)}>
+          <GroupedRow key={item.id} rowId={item.id} place={item.place} gapBelow={item.gapBelow} palette={palette} dimmed={onCards(feed?.status ?? null, 'session') !== undefined} marked={marked} onFrame={frameOf(item.id)}>
             <HostScreenRowView
               row={item.row}
               palette={palette}
@@ -105,6 +110,7 @@ export function HomeSessions({ hosts, hiddenHosts, namings, palette, holding, to
               actions={feed === undefined ? NO_ACTIONS : rowActions(feed.host.id)}
               host={hostId == null ? undefined : namings?.get(hostId)}
               status={onCards(feed?.status ?? null, 'session')}
+              marked={marked}
             />
           </GroupedRow>
         );

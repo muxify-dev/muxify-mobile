@@ -201,6 +201,22 @@ export default function SettingsScreen() {
         />
 
         <Section
+          header={<SectionHeader palette={palette}>Home</SectionHeader>}
+          footer={
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
+              Tints the card you opened last, so you can see where you stopped.
+            </Text>
+          }
+          modifiers={[listRowBackground(palette.rowSurface)]}>
+          <Toggle
+            label="Mark Last Opened"
+            isOn={value.markLastOpened}
+            onIsOnChange={(on) => update({ markLastOpened: on })}
+            modifiers={[tint(palette.controlAccent)]}
+          />
+        </Section>
+
+        <Section
           header={<SectionHeader palette={palette}>Windows &amp; Panes</SectionHeader>}
           footer={
             <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>

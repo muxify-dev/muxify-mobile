@@ -106,7 +106,7 @@ jest.mock('@/settings/settings-context', () => ({ useSettings: () => ({
   settings: mockSettings, appearance: 'dark', palette: mockPalette, update: jest.fn(), saveNotice: null,
 }) }));
 jest.mock('@/storage/device-store', () => ({
-  deviceHostStore: () => ({
+  deviceHostStore: () => ({ lastOpened: () => null, subscribeLastOpened: () => () => {},
     load: async () => ({ hosts: [{ id: 'host', displayName: 'Dev Host' }] }),
     listingFor: async () => null,
     recentSessionsFor: async () => [],

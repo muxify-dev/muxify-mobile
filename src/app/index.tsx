@@ -46,6 +46,7 @@ import { HomeBoard, ONE_LIST_ID } from '@/components/home-board';
 import { HomeSessions, SESSIONS_LIST_ID } from '@/components/home-sessions';
 import { describeSectionRow, refreshSectionRow } from '@/components/home-section-rows';
 import { NoticeLayer } from '@/components/notice-layer';
+import { useLastOpened } from '@/hooks/use-last-opened';
 import { useLeftWriteNotices } from '@/hooks/left-writes';
 import { safeAreaPadding } from '@/components/safe-area-padding';
 import { TabPicker } from '@/components/tab-picker';
@@ -76,6 +77,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { settings, update, appearance, palette, saveNotice } = useSettings();
+  const lastOpened = useLastOpened();
   // The ends of writes whose sheet you closed, as Events.
   const leftWrites = useLeftWriteNotices();
   const [hosts, setHosts] = useState<HostRecord[] | null>(null);
@@ -341,6 +343,7 @@ export default function HomeScreen() {
                               hosts={hosts}
                               hiddenHosts={hiddenHosts}
                               namings={namings}
+                              lastOpened={lastOpened}
                               palette={palette}
                               holding={each === view}
                               toHost={view === 'board' ? toHost : undefined}
@@ -355,6 +358,7 @@ export default function HomeScreen() {
                               hosts={hosts}
                               hiddenHosts={hiddenHosts}
                               namings={namings}
+                              lastOpened={lastOpened}
                               palette={palette}
                               holding={each === view}
                               toHost={view === 'sessions' ? toHost : undefined}

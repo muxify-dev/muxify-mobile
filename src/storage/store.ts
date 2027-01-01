@@ -10,8 +10,10 @@ import {
   type Fingerprint,
   type Host,
   type Identity,
+  type LastOpened,
   type LastPlace,
   parseHosts,
+  parseLastOpened,
   parseLastPlace,
   parseListings,
   parsePageTitles,
@@ -84,6 +86,15 @@ export interface HostStore {
   rememberLastPlace(place: LastPlace): Promise<void>;
   /** Forgets it, so the next cold start opens the Hosts list. */
   forgetLastPlace(): Promise<void>;
+  /** Records the Topic or Session the Attach arrived at, stamped now. An arrival at the one it holds writes nothing. */
+  rememberLastOpened(opened: Omit<LastOpened, 'at'>): Promise<void>;
+  /**
+   * The Last Opened, from the records that the store last read or wrote, or
+   * null when there is none. The same object until it changes, as `pageRecords`.
+   */
+  lastOpened(): LastOpened | null;
+  /** Hears each change of `lastOpened()`. Answers the way to stop hearing. */
+  subscribeLastOpened(listener: () => void): () => void;
   /** Where the user was in this Topic, or this Session with no Topic, on this phone; null when it has not been here. */
   placeFor(hostId: string, owner: PlaceOwner): Promise<Place | null>;
   /** Replaces its owner's Place. A Disconnect keeps them: see forgetLastPlace. */
@@ -156,10 +167,11 @@ export function credentialKey(identityId: string): string {
  * handful of small objects, the app is not chatty with them, and a cache would
  * be one more thing that can disagree with what is on disk.
  *
- * The one copy in memory is `pageRecords`: the Edge Drawer and the Title Sheet
- * must list a Phone Tab in the same render that opens them, and a file read
- * would come after it. Every write goes through `save` here, which updates
- * the copy, so it cannot disagree with the file.
+ * Two parts have a copy in memory, for screens that must render from them with
+ * no file read: `pageRecords`, as the Edge Drawer and the Title Sheet list a
+ * Phone Tab in the same render that opens them, and `lastOpened`, as Home marks
+ * its card. Every write goes through `save` here, which updates the copies, so
+ * they cannot disagree with the file.
  */
 export function createHostStore(
   file: JsonFile,
@@ -167,22 +179,20 @@ export function createHostStore(
   newId: () => string = randomId,
   now: () => Date = () => new Date(systemClock.now()),
 ): HostStore {
-  let pages: PageRecords | null = null;
-  const pageListeners = new Set<() => void>();
-  function keepPages(records: Records): void {
-    const next = { phoneTabs: records.phoneTabs, pageTitles: records.pageTitles };
-    // Each read parses new arrays, so a write of a Place alone would look
-    // like a change: the copy changes only when what it holds does.
-    if (pages !== null && JSON.stringify(pages) === JSON.stringify(next)) return;
-    pages = next;
-    for (const listener of [...pageListeners]) listener();
+  const pages = keptCopy<PageRecords>();
+  const opened = keptCopy<LastOpened | null>();
+  let loaded = false;
+  function keep(records: Records): void {
+    loaded = true;
+    pages.keep({ phoneTabs: records.phoneTabs, pageTitles: records.pageTitles });
+    opened.keep(records.lastOpened);
   }
 
   async function load(): Promise<Records> {
     const records = await read();
-    // A read never replaces the copy: a write that ran while the file was
+    // A read never replaces the copies: a write that ran while the file was
     // read is newer than what the read found.
-    if (pages === null) keepPages(records);
+    if (!loaded) keep(records);
     return records;
   }
 
@@ -197,6 +207,7 @@ export function createHostStore(
         fingerprints: parsed.fingerprints ?? [],
         recentSessions: parsed.recentSessions ?? [],
         lastPlace: parseLastPlace(parsed.lastPlace),
+        lastOpened: parseLastOpened(parsed.lastOpened),
         places: parsePlaces(parsed.places, (parsed as { topicPlaces?: unknown }).topicPlaces),
         phoneTabs: parsePhoneTabs(parsed.phoneTabs),
         pageTitles: parsePageTitles(parsed.pageTitles),
@@ -213,7 +224,7 @@ export function createHostStore(
   const save = async (records: Records) => {
     const onDisk = { ...records, listings: records.listings.map((entry) => ({ ...entry, snapshot: encodeEnvironment(entry.snapshot) })) };
     await file.write(JSON.stringify(onDisk, null, 2));
-    keepPages(records);
+    keep(records);
   };
 
   // Each change reads the whole file and writes it back. Two at once, such as
@@ -286,6 +297,7 @@ export function createHostStore(
             (candidate) => candidate.hostId !== hostId,
           ),
           lastPlace: records.lastPlace?.hostId === hostId ? null : records.lastPlace,
+          lastOpened: records.lastOpened?.hostId === hostId ? null : records.lastOpened,
           places: records.places.filter((candidate) => candidate.hostId !== hostId),
           phoneTabs: records.phoneTabs.filter((candidate) => candidate.hostId !== hostId),
           pageTitles: records.pageTitles.filter((candidate) => candidate.hostId !== hostId),
@@ -398,6 +410,18 @@ export function createHostStore(
       });
     },
 
+    rememberLastOpened({ hostId, owner, session }): Promise<void> {
+      return exclusive(async () => {
+        const records = await load();
+        const had = records.lastOpened;
+        if (had !== null && had.hostId === hostId && had.session === session && sameOwner(had.owner, owner)) return;
+        await save({ ...records, lastOpened: { hostId, owner, session, at: now().toISOString() } });
+      });
+    },
+
+    lastOpened: () => opened.get() ?? null,
+    subscribeLastOpened: opened.subscribe,
+
     async placeFor(hostId: string, owner: PlaceOwner): Promise<Place | null> {
       const records = await load();
       return findPlace(records, hostId, owner);
@@ -501,12 +525,8 @@ export function createHostStore(
       });
     },
 
-    pageRecords: () => pages,
-
-    subscribePageRecords(listener) {
-      pageListeners.add(listener);
-      return () => { pageListeners.delete(listener); };
-    },
+    pageRecords: pages.get,
+    subscribePageRecords: pages.subscribe,
 
     async pageTitlesFor(hostId: string): Promise<ReadonlyMap<MatchKey, string>> {
       const records = await load();
@@ -520,6 +540,26 @@ export function createHostStore(
         const pageTitles = [...new Set(keys)].reduce((titles, key) => withPageTitle(titles, { hostId, key, title }), records.pageTitles);
         await save({ ...records, pageTitles });
       });
+    },
+  };
+}
+
+/** A part of the records in memory, with who hears its changes. Null until the first `keep`. */
+function keptCopy<T>() {
+  let value: T | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    keep(next: T): void {
+      // Each read parses new objects, so a write of another record would look
+      // like a change: the copy changes only when what it holds does.
+      if (JSON.stringify(value) === JSON.stringify(next)) return;
+      value = next;
+      for (const listener of [...listeners]) listener();
+    },
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
     },
   };
 }

@@ -1095,7 +1095,7 @@ export function openAttach(options: AttachOptions): Attach {
 
   /**
    * The Attach's writes to the records: a Recent Session, the Last Place a
-   * cold start goes back to, and the Place. Kept on one chain so that close
+   * cold start goes back to, the Last Opened that Home marks, and the Place. Kept on one chain so that close
    * can wait for all of them. The store, not this chain, keeps two writes from
    * running at once.
    */
@@ -1231,6 +1231,7 @@ export function openAttach(options: AttachOptions): Attach {
     arrivalWrites = arrivalWrites.then(async () => {
       await store.rememberSession(host.id, sessionName);
       await store.rememberLastPlace({ hostId: host.id, session: sessionName, topicId });
+      await store.rememberLastOpened({ hostId: host.id, owner: placeOwner(topicId, sessionName), session: sessionName });
     }).catch(() => {});
   }
 

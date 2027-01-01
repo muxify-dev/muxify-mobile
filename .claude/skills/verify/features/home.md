@@ -2,7 +2,7 @@
 
 Home shows a section for each Host: its header, and its Board of Topic cards or its Sessions, with Go to at the bottom. The user moves Board Sessions, runs Session and Window Actions, chooses the shown lists, and sees Topics that the Host makes while Home is open.
 
-Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `notice-still` `jest:host-server` `jest:host-server-contract`
+Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `notice-still` `last-opened` `jest:host-server` `jest:host-server-contract`
 
 ## Sub-features
 
@@ -11,6 +11,7 @@ Suites: `go-to` `board-sessions` `session-window-actions` `chooser-settings` `no
 - `session-window-actions` renames, kills and makes Sessions and Windows, and Mark All as Read (`session-window-actions`).
 - `shown-lists` chooses the lists that the Title Sheet shows (`chooser-settings`).
 - `notice-still` proves that a Banner never moves the content: a row on the Logs page under a Note, and the view control and the rows of Home under a Host Problem (`notice-still`).
+- `last-opened` turns on Mark Last Opened and sees the tint on the card of the Topic it opened, also after a Disconnect and a relaunch (`last-opened`). Which row has the mark is Jest (`src/domain/last-opened.test.ts`).
 - `live` shows a Topic that `muxify topic new` made while Home is open: a real `muxify server` pushes it (`jest:host-server`), and Home shows the push (Jest, `src/topics/live-home-journey.test.tsx`).
 - `go-home` goes Home from a Terminal Screen, at the Host's section: Disconnect, Go Home and the Grip action Home (Jest, `src/navigation/go-home-journey.test.tsx`; `home_from_terminal` in `e2e/host-screen.sh`).
 

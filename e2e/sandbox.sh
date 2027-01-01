@@ -354,6 +354,8 @@ records["fingerprints"] = [f for f in records["fingerprints"] if f["hostId"] not
 records["recentSessions"] = [s for s in records["recentSessions"] if s["hostId"] not in ids]
 if (records.get("lastPlace") or {}).get("hostId") in ids:
     del records["lastPlace"]
+if (records.get("lastOpened") or {}).get("hostId") in ids:
+    del records["lastOpened"]
 # topicPlaces is the name a build before Session Places gave them.
 for key in ("places", "topicPlaces"):
     if key in records:

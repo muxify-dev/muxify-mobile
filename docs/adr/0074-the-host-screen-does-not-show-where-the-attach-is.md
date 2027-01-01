@@ -2,6 +2,8 @@
 
 Decided on 2026-12-14, in Gleb's answer D8 on the Sessions and menus proposal.
 
+> Changed in part by [ADR 0115](0115-home-can-mark-the-last-opened-card.md): Home can mark the card that the user opened last.
+>
 > Changes in part [ADR 0024](0024-the-host-screen-has-the-macs-two-views-and-go-to.md) and [ADR 0044](0044-the-phone-draws-the-bench-line.md): the Bench peek goes.
 
 The row of the Session that the Attach was on said the phase of the Attach ("Connected", "Disconnected"…), and the closed Bench row showed the place of the Attach under it, as the Mac shows the card of its Location. Only a Session row could say the phase, so on a Board-only Host it showed only for a Session in No Topic, and that Session's row then sat under the Bench row, which looked wrong. Gleb asked why a user would care.
