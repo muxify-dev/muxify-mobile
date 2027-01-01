@@ -46,6 +46,8 @@ export interface Settings {
   zoomMultipaneWindows: boolean;
   /** The one view of Home, for every Host's section: Board or Sessions. Absent means Board. */
   homeTab?: HostScreenTab;
+  /** Whether Home tints the card of the Last Opened (ADR 0115). Off by default. */
+  markLastOpened: boolean;
   /**
    * Whether a cold start opens the Last Place again, if there is one. Off by
    * default: an app that connects to a machine on launch is a surprise
@@ -175,6 +177,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lightTheme: 'solarized-light',
   darkTheme: 'ghostty',
   zoomMultipaneWindows: true,
+  markLastOpened: false,
   reconnectOnStart: false,
   hidePanesPicker: false,
   openInChatView: false,
@@ -258,6 +261,7 @@ export function parseSettings(raw: unknown): Settings {
   const fontSize = record.fontSize;
   const ligatures = record.ligatures;
   const zoom = record.zoomMultipaneWindows;
+  const markLastOpened = record.markLastOpened;
   const reconnect = record.reconnectOnStart;
   const hide = record.hidePanesPicker;
   const scrollLogging = record.scrollLogging;
@@ -288,6 +292,7 @@ export function parseSettings(raw: unknown): Settings {
     ...parseThemeChoice(record),
     zoomMultipaneWindows:
       typeof zoom === 'boolean' ? zoom : DEFAULT_SETTINGS.zoomMultipaneWindows,
+    markLastOpened: typeof markLastOpened === 'boolean' ? markLastOpened : DEFAULT_SETTINGS.markLastOpened,
     reconnectOnStart:
       typeof reconnect === 'boolean' ? reconnect : DEFAULT_SETTINGS.reconnectOnStart,
     hidePanesPicker: typeof hide === 'boolean' ? hide : DEFAULT_SETTINGS.hidePanesPicker,

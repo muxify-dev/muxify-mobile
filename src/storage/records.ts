@@ -111,6 +111,22 @@ export interface LastPlace {
   topicId: string | null;
 }
 
+/**
+ * The Topic or the Session that the Attach arrived at last, on any Host: the
+ * one card that Home can mark (ADR 0115). One for the whole phone. Unlike the
+ * Last Place, a Disconnect keeps it: it says where the user stopped, and
+ * nothing opens it again.
+ */
+export interface LastOpened {
+  hostId: string;
+  /** Names the card of the Board view. */
+  owner: PlaceOwner;
+  /** Names the row of the Sessions view. A switch in one Topic changes it and keeps the owner. */
+  session: string;
+  /** ISO 8601 of the arrival. */
+  at: string;
+}
+
 /** The page a Place has on top: a Phone Tab, with where it was left. */
 export interface PlaceTab {
   /** The link the Phone Tab opened from. */
@@ -225,6 +241,7 @@ export interface Records {
   fingerprints: Fingerprint[];
   recentSessions: RecentSession[];
   lastPlace: LastPlace | null;
+  lastOpened: LastOpened | null;
   places: Place[];
   phoneTabs: PhoneTab[];
   /** Page titles the phone has seen, the oldest first: see PageTitle. */
@@ -234,7 +251,7 @@ export interface Records {
 }
 
 export function emptyRecords(): Records {
-  return { hosts: [], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, places: [], phoneTabs: [], pageTitles: [], listings: [] };
+  return { hosts: [], identities: [], fingerprints: [], recentSessions: [], lastPlace: null, lastOpened: null, places: [], phoneTabs: [], pageTitles: [], listings: [] };
 }
 
 /**
@@ -285,6 +302,15 @@ export function parseLastPlace(raw: unknown): LastPlace | null {
   if (typeof session !== 'string' || session === '') return null;
   if (topicId !== null && typeof topicId !== 'string') return null;
   return { hostId, session, topicId };
+}
+
+/** The Last Opened a saved value names, or null for a missing or bad one: Home then marks no card until the next arrival. */
+export function parseLastOpened(raw: unknown): LastOpened | null {
+  if (!isObject(raw)) return null;
+  const { hostId, owner, session, at } = raw;
+  const whose = parseOwner(owner);
+  if (!whose || !isName(hostId) || !isName(session) || !isName(at)) return null;
+  return { hostId, owner: whose, session, at };
 }
 
 /**

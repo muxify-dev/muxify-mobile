@@ -390,6 +390,7 @@ function verbOf(line: string): string {
 function fakeStore() {
   const wrote: string[] = [];
   const places: Place[] = [];
+  const opened: string[] = [];
   let saved = HOST;
   const store: HostStore = {
     load: () =>
@@ -399,6 +400,7 @@ function fakeStore() {
         fingerprints: [],
         recentSessions: [],
         lastPlace: null,
+        lastOpened: null,
         places: [],
         phoneTabs: [],
         pageTitles: [],
@@ -425,6 +427,12 @@ function fakeStore() {
       return Promise.resolve();
     },
     forgetLastPlace: () => Promise.resolve(),
+    rememberLastOpened: ({ hostId, owner, session }) => {
+      opened.push(`${hostId} ${owner.kind === 'topic' ? `Topic ${owner.topicId}` : `Session ${owner.session}`} in ${session}`);
+      return Promise.resolve();
+    },
+    lastOpened: () => null,
+    subscribeLastOpened: () => () => {},
     placeFor: () => Promise.resolve(null),
     rememberPlace: (place) => {
       places.push(place);
@@ -447,7 +455,7 @@ function fakeStore() {
   const edit = (host: Host) => {
     saved = host;
   };
-  return { store, wrote, places, edit };
+  return { store, wrote, places, opened, edit };
 }
 
 /**
@@ -480,7 +488,7 @@ function attachOn(
   } = {},
 ) {
   const hosts = options.hosts ?? [fakeHost()];
-  const { store, wrote, places, edit } = fakeStore();
+  const { store, wrote, places, opened: lastOpened, edit } = fakeStore();
   /** The Host record each connect was opened with. */
   const dialled: Host[] = [];
   const clock = createTestClock();
@@ -549,6 +557,8 @@ function attachOn(
     store,
     wrote,
     places,
+    /** Each Last Opened that the Attach wrote, in order. */
+    lastOpened,
     edit,
     dialled,
     clock,
@@ -3667,6 +3677,22 @@ describe('the current Topic belongs to the Attach', () => {
     expect(kit.wrote.at(-1)).toBe('last place host-1 unrelated no Topic');
   });
 
+  it('writes the Last Opened at each arrival: a connect, a new Session in the Topic, a new Topic in the Session', async () => {
+    const kit = attachOn({ topicId: 'a' });
+    expect(kit.lastOpened).toEqual([]);
+    await connected(kit);
+    await kit.attach.switchSession(destination('play', 'a'));
+    await kit.attach.switchSession(destination('play', 'b'));
+    await kit.attach.switchSession({ sessionName: 'unrelated', topic: null });
+    await settle();
+    expect(kit.lastOpened).toEqual([
+      'host-1 Topic a in work', 'host-1 Topic a in play', 'host-1 Topic b in play', 'host-1 Session unrelated in unrelated',
+    ]);
+    await kit.attach.newWindow();
+    await settle();
+    expect(kit.lastOpened).toHaveLength(4);
+  });
+
   it('sets an explicit Topic on the current Session', async () => {
     const kit = attachOn({ topicId: 'a' });
     await connected(kit);
@@ -3929,6 +3955,7 @@ describe('the current Session keeps its identity through a rename', () => {
     expect(kit.attach.state().topology.activePane).toMatchObject({ id: '%0', command: 'zsh' });
     expect(kit.attach.view('%0')).toBe(view);
     expect(kit.wrote.at(-1)).toBe('last place host-1 Short a');
+    expect(kit.lastOpened.at(-1)).toBe('host-1 Topic a in Short');
     if (timing === 'before') expect(kit.wrote).not.toContain('last place host-1 work a');
     host.commands.length = 0;
     await kit.attach.selectWindow('@7');

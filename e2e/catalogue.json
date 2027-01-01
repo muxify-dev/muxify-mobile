@@ -59,6 +59,10 @@
   "limit": 2,
   "proves": "Card menus, moves, Bench, Pin, Settle and Forget reach the Mac, and the Board shows the Mac's order"
  },
+ "journey:last-opened": {
+  "limit": 1,
+  "proves": "With Mark Last Opened on, Home tints the card that an Attach arrived at last, in light and in dark, and keeps the tint after a Disconnect and a relaunch"
+ },
  "journey:one-list": {
   "limit": 2,
   "proves": "Home's one list shows the cards of every Host in the order of the Mac, a move next to a card of another Host reaches the Mac with a key between its neighbours, and Hide leaves one copy of each card"

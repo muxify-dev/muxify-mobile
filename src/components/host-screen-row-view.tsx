@@ -1,5 +1,5 @@
 import { PlatformColor, type ColorValue } from 'react-native';
-import { Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
+import { Background, Button, ContextMenu, HStack, Image, ProgressView, Section, Spacer, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   accessibilityHidden,
   background,
@@ -16,8 +16,10 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 
 import { systemClock, type Timer } from '@/lib/clock';
 
+import { RowSurface } from '@/components/home-list-parts';
 import { useRowButtonStyle } from '@/components/row-press';
 import { TAPPABLE_ROW } from '@/components/tappable-row';
+import { lastOpenedLabel } from '@/domain/last-opened';
 import { onHostLabel, type HostNaming } from '@/domain/host-mark';
 import { statusSpoken, statusWords, type HostStatus } from '@/domain/host-status';
 import { MarkImage } from '@/components/topic-marks';
@@ -180,6 +182,18 @@ function useRowRetry(busy: boolean) {
   return { start, text: trying ? stage === 'slow' ? 'Still trying…' : 'Trying again…' : null };
 }
 
+/** Words over the end of a card: the card's own surface behind them hides what they cover. */
+function OverCard({ palette, marked, children }: { palette: Appearance; marked: boolean; children: ReactElement }) {
+  return (
+    <Background>
+      {children}
+      <Background.Content>
+        <RowSurface palette={palette} marked={marked} />
+      </Background.Content>
+    </Background>
+  );
+}
+
 /**
  * One row of the Host Screen, drawn the same wherever a Host Screen row shows:
  * on the Host Screen itself and in a Host's section of Home.
@@ -192,6 +206,7 @@ export function HostScreenRowView({
   move,
   host,
   status,
+  marked = false,
 }: {
   row: HostScreenRow;
   palette: Appearance;
@@ -204,6 +219,8 @@ export function HostScreenRowView({
   host?: HostNaming;
   /** What the row's Host shows while it is not live, for the glyph in the icon slot and the state section of the menu (ADR 0087). */
   status?: HostStatus;
+  /** The Last Opened: VoiceOver says it, and words drawn over the card are on its tint (ADR 0115). */
+  marked?: boolean;
 }) {
   const hostName = host?.name;
   const pressStyle = useRowButtonStyle();
@@ -221,8 +238,9 @@ export function HostScreenRowView({
     if (retry.text) return (
       <ZStack alignment="trailing">
         {face}
-        <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(PlatformColor('systemOrange')),
-          lineLimit(1), background(palette.rowSurface)]}>{retry.text}</Text>
+        <OverCard palette={palette} marked={marked}>
+          <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(PlatformColor('systemOrange')), lineLimit(1)]}>{retry.text}</Text>
+        </OverCard>
       </ZStack>
     );
     if (event?.kind !== 'event') return face;
@@ -233,11 +251,13 @@ export function HostScreenRowView({
     return (
       <ZStack alignment="trailing">
         {face}
-        <Button onPress={press} modifiers={[pressStyle, accessibilityLabel(label), background(palette.rowSurface)]}>
-          <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.destructive), lineLimit(1)]}>
-            {label}
-          </Text>
-        </Button>
+        <OverCard palette={palette} marked={marked}>
+          <Button onPress={press} modifiers={[pressStyle, accessibilityLabel(label)]}>
+            <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.destructive), lineLimit(1)]}>
+              {label}
+            </Text>
+          </Button>
+        </OverCard>
       </ZStack>
     );
   }
@@ -255,6 +275,7 @@ export function HostScreenRowView({
           host={host}
           status={status}
           onRetry={actions.onRetry}
+          marked={marked}
         />
       );
     case 'note':
@@ -268,7 +289,7 @@ export function HostScreenRowView({
       const card = (
         <Button
           onPress={() => actions.onOpenTopic(row)}
-          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Topic ${row.label}`, hostName)), ...(waiting ? [accessibilityValue('Waiting for link · Cancel')] : spokenState(status, actions.opening?.topic === row.id))]}>
+          modifiers={[pressStyle, accessibilityLabel(lastOpenedLabel(onHostLabel(`Topic ${row.label}`, hostName), marked)), ...(waiting ? [accessibilityValue('Waiting for link · Cancel')] : spokenState(status, actions.opening?.topic === row.id))]}>
           <HStack
             spacing={12}
             modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(row.dimmed ? 0.5 : 1)]}>
@@ -311,7 +332,7 @@ export function HostScreenRowView({
       const card = (
         <Button
           onPress={() => actions.onOpenBoardSession?.(row)}
-          modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status, !actions.opening?.topic && actions.opening?.session === row.name)]}>
+          modifiers={[pressStyle, accessibilityLabel(lastOpenedLabel(onHostLabel(`Session ${row.name}`, hostName), marked)), ...spokenState(status, !actions.opening?.topic && actions.opening?.session === row.name)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW, opacity(dormant ? 0.5 : 1)]}>
             <IconSlot
               busy={busy}
@@ -338,7 +359,7 @@ export function HostScreenRowView({
       return (
         <Button
           onPress={() => actions.onToggle('bench')}
-          modifiers={[pressStyle, accessibilityLabel('Bench'), openState(row.opened)]}>
+          modifiers={[pressStyle, accessibilityLabel(lastOpenedLabel('Bench', marked)), openState(row.opened)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
             <Image systemName="tray.2" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
             <Text modifiers={[font({ textStyle: 'body' })]}>Bench</Text>
@@ -361,7 +382,7 @@ export function HostScreenRowView({
       return (
         <Button
           onPress={() => actions.onToggle('no-topic')}
-          modifiers={[pressStyle, accessibilityLabel('No Topic'), openState(row.opened)]}>
+          modifiers={[pressStyle, accessibilityLabel(lastOpenedLabel('No Topic', marked)), openState(row.opened)]}>
           <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
             <Image systemName="tray" size={20} modifiers={ROW_ICON} color={palette.rowIcon} />
             <Text modifiers={[font({ textStyle: 'body' })]}>No Topic</Text>
@@ -602,6 +623,7 @@ function SessionRowView({
   host,
   status,
   onRetry,
+  marked,
 }: {
   opening?: boolean;
   row: SessionRow;
@@ -615,6 +637,7 @@ function SessionRowView({
   host?: HostNaming;
   status?: HostStatus;
   onRetry?: () => void;
+  marked: boolean;
 }) {
   const hostName = host?.name;
   const pressStyle = useRowButtonStyle();
@@ -623,7 +646,7 @@ function SessionRowView({
   const line = (
     <Button
       onPress={onPress}
-      modifiers={[pressStyle, accessibilityLabel(onHostLabel(`Session ${row.name}`, hostName)), ...spokenState(status, opening)]}>
+      modifiers={[pressStyle, accessibilityLabel(lastOpenedLabel(onHostLabel(`Session ${row.name}`, hostName), marked)), ...spokenState(status, opening)]}>
       <HStack spacing={12} modifiers={[frame({ maxWidth: 3000 }), TAPPABLE_ROW]}>
         <IconSlot busy={busy} symbol="terminal" color={palette.rowIcon} />
         <VStack spacing={2} alignment="leading">
