@@ -127,8 +127,9 @@ class ReleaseRisksTest(unittest.TestCase):
             nodes = [{'__typename': 'StatusContext', 'context': name, 'state': state} for name, state in states.items()]
             return {'tree': {'oid': tree}, 'statusCheckRollup': {'contexts': {'nodes': nodes}} if nodes else None}
 
-        def named(name, conclusion):
-            return {'__typename': 'CheckRun', 'name': name, 'status': 'COMPLETED', 'conclusion': conclusion}
+        def job(workflow, name, conclusion):
+            return {'__typename': 'CheckRun', 'name': name, 'status': 'COMPLETED', 'conclusion': conclusion,
+                    'checkSuite': {'workflowRun': workflow and {'workflow': {'name': workflow}}}}
 
         def checks(merged, head):
             pulls = {'nodes': [{'commits': {'nodes': [{'commit': head}]}}]}
@@ -140,14 +141,15 @@ class ReleaseRisksTest(unittest.TestCase):
         self.assertEqual(checks(commit('t2'), commit('t1', ios='SUCCESS')), [])
         self.assertEqual(checks(commit('t1', app='FAILURE'), commit('t1', app='SUCCESS', ios='SUCCESS')), [('app', 'failed'), ('ios', 'passed')])
         twice = commit('t1')
-        twice['statusCheckRollup'] = {'contexts': {'nodes': [named('test', 'FAILURE'), named('test', 'SUCCESS')]}}
-        self.assertEqual(checks(twice, commit('t2')), [('test', 'failed'), ('test', 'passed')])
+        twice['statusCheckRollup'] = {'contexts': {'nodes': [job('CI', 'test', 'CANCELLED'), job('Nightly', 'test', 'SUCCESS'), job(None, 'lint', 'SUCCESS')]}}
+        self.assertEqual(checks(twice, commit('t2')), [('CI / test', 'cancelled'), ('Nightly / test', 'passed'), ('lint', 'passed')])
+        self.assertEqual(release_risks.checks(checks(twice, twice)), ['not known, cancelled: CI / test'])
         cancelled = checks(commit('t1', app='CANCELLED'), commit('t1', app='SUCCESS'))
         self.assertEqual(release_risks.checks(cancelled), ['passed: app'])
 
     def test_a_red_full_run_with_no_good_one_before_it_is_the_last_one(self):
         said = self.report(Memory([landing('a'), landing('b', 'FAILURE', said='Red')]))
-        self.assertEqual(said['FULL RUN'][-1], 'the last one FAILED on bbbbbbbbb: Red')
+        self.assertEqual(said['FULL RUN'][-1], 'the last one before it FAILED on bbbbbbbbb: Red')
 
     def test_flaky_issues_are_counted_apart_from_the_bugs(self):
         issues = [{'number': 1, 'title': 'It crashes', 'labels': []}, {'number': 2, 'title': 'Flaky: x', 'labels': [{'name': 'flaky'}]}]
@@ -166,7 +168,8 @@ class ReleaseRisksTest(unittest.TestCase):
             return release_risks.agreed()
 
     def test_when_github_gives_an_answer_of_another_shape_every_line_is_not_known_and_a_yes_still_counts(self):
-        for answer in '', '<html>', 'null', '{"data": null}', '{"data": {"repository": {"object": {}}}}', '[1]':
+        for answer in '', '<html>', 'null', '{"data": null}', '{"data": {"repository": {"object": {}}}}', '[1]', \
+                '{"data": {"repository": "words"}}', '{"data": {"repository": {"object": {"history": {"nodes": [], "pageInfo": {"hasNextPage": false}}}}}}':
             with self.subTest(answer), mock.patch.object(release_risks, 'run', return_value=answer):
                 said = self.report(release_risks.GitHub())
                 for name in 'FULL RUN', 'NOT TESTED', 'LEFT RED', "CAN'T UNDO", 'CI', 'BUGS', 'FLAKY':
