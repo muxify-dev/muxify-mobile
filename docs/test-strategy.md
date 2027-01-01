@@ -26,7 +26,7 @@ From the cheapest to the most expensive.
 | Each push and PR, in CI (`.github/workflows/ci.yml`) | `make test` on Linux, so without the Swift tests: the lints, the unit tests, the contract fixtures check and the `pick-suites.py` check | Yes |
 | Each PR, on a Mac | `make local-check`: `make test`, and the iOS build from a fresh checkout (`scripts/check-ios-build.sh`). It posts the result as the commit status `local/ios`, which CI leaves pending until then. For a PR from a fork, or with the label `macos-ci`, a GitHub macOS runner does the build. [Why](https://github.com/muxify-dev/muxify/blob/master/docs/test-strategy.md#why-a-mac-runs-the-macos-tests-of-a-pr) | Yes |
 | Each push to `master`, in CI | The Swift tests and the same iOS build on a GitHub macOS runner | No |
-| Before the merge | The suites that `pick-suites.py` names, the proving suites and the smoke suite. A changed suite runs 5 times, `--repeat 5` (the verify skill) | Yes, by the rule in `AGENTS.md` |
+| Before the merge | The suites that `pick-suites.py` names, the proving suites and the smoke suite. A changed suite runs 5 times, `--repeat 5` ([`docs/verify.md`](verify.md)) | Yes, by the rule in `AGENTS.md` |
 | By hand, on `master` | `make full-run`: every suite on the iPhone and the iPad | A release waits for a green full run |
 
 ## Flakes on the phone

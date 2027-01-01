@@ -1,10 +1,10 @@
 # Muxify Mobile verification map
 
-This folder maps each user feature of Muxify Mobile to the e2e suites that prove it. It groups the suites by feature. It does not pick them: each suite names the files that it proves in its own header, and `../scripts/pick-suites.py` reads those lines.
+This folder maps each user feature of Muxify Mobile to the e2e suites that prove it. It groups the suites by feature. It does not pick them: each suite names the files that it proves in its own header, and `scripts/pick-suites.py` reads those lines.
 
 ## Which suites to run
 
-`../scripts/pick-suites.py` picks the suites whose `e2e proves:` line matches a changed file, the suites that a changed e2e file belongs to, and the smoke suite `ls-round-trip`. The smoke suite runs with every change: it opens Home, a Host Screen and the Terminal Screen, types, and goes back. It also proves the harness files `e2e/run.sh`, `e2e/sandbox.sh` and `e2e/wait.sh`. The full run on `master` (`scripts/full-run.sh`) runs every suite, so it finds a bug between two features.
+`scripts/pick-suites.py` picks the suites whose `e2e proves:` line matches a changed file, the suites that a changed e2e file belongs to, and the smoke suite `ls-round-trip`. The smoke suite runs with every change: it opens Home, a Host Screen and the Terminal Screen, types, and goes back. It also proves the harness files `e2e/run.sh`, `e2e/sandbox.sh` and `e2e/wait.sh`. The full run on `master` (`scripts/full-run.sh`) runs every suite, so it finds a bug between two features.
 
 A suite names what it proves in its header, next to `# e2e device: ipad`:
 
@@ -17,7 +17,7 @@ A `jest:` suite (`e2e/<name>.test.ts`) has the same line with `//`. Each value i
 
 ## Baseline preconditions
 
-- `.claude/skills/verify/scripts/doctor.sh` exits 0: the Debug app is on the iPhone simulator, a Metro serves this checkout, the Host CLI is built, and the app's saved Dev Host points at this Mac.
+- `scripts/doctor.sh` exits 0: the Debug app is on the iPhone simulator, a Metro serves this checkout, the Host CLI is built, and the app's saved Dev Host points at this Mac.
 - Every simulator command runs as `scripts/ios-sim run iphone -- <cmd>`.
 - Every suite makes its own sandbox through `e2e/sandbox.sh`: a throwaway tmux server, Config, sshd and `muxify` stub. Use no other tmux server.
 
@@ -38,7 +38,7 @@ A `jest:` suite (`e2e/<name>.test.ts`) has the same line with `//`. Each value i
 
 ## Feature entry contract
 
-Each feature file starts with an H1, one paragraph and a `Suites:` line. `Suites:` names suites of `bash e2e/run.sh --list`. Then come exactly four H2s in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with the e2e harness`, `Gotchas`. Run `../scripts/pick-suites.py --check` after you add or rename a suite: it fails when a suite is in no feature file, when a suite has no `e2e proves:` line, and when a glob of that line matches no tracked file.
+Each feature file starts with an H1, one paragraph and a `Suites:` line. `Suites:` names suites of `bash e2e/run.sh --list`. Then come exactly four H2s in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with the e2e harness`, `Gotchas`. Run `scripts/pick-suites.py --check` after you add or rename a suite: it fails when a suite is in no feature file, when a suite has no `e2e proves:` line, and when a glob of that line matches no tracked file.
 
 ## Features
 

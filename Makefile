@@ -31,7 +31,7 @@ test: $(if $(filter Darwin,$(shell uname)),test-swift)
 	pnpm test --ci
 	pnpm lint
 	pnpm test:tools
-	python3 .claude/skills/verify/scripts/pick-suites.py --check
+	python3 scripts/pick-suites.py --check
 	bash scripts/sync-protocol-fixtures.sh --check
 	bash scripts/sync-pane-core.sh --check
 

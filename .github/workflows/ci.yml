@@ -1,7 +1,7 @@
 # The fast layer of the test strategy: it runs on each push and PR, and a red
 # run stops the merge. GitHub often has no macOS runner, so a pull request gets
 # its iOS build from make local-check on a Mac. The e2e suites need a Mac and a simulator, so they stay
-# local (see .claude/skills/verify/SKILL.md).
+# local (see docs/verify.md).
 name: CI
 
 on:
