@@ -28,7 +28,7 @@ A run of every suite takes more than an hour and holds the simulator that all ag
 
 ## Merge
 
-"Rebase and merge": `gh pr merge --rebase`. Each commit of the branch stays on `master`, so each one is a change that works.
+"Rebase and merge": `gh pr merge --rebase --match-head-commit <sha>`, so that only the commit that was checked can merge. Each commit of the branch stays on `master`, so each one is a change that works.
 
 ## Launch
 
