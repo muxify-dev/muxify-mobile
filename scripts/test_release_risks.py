@@ -1,5 +1,6 @@
 """Tests of scripts/release_risks.py, with a GitHub in memory: python3 -I -m unittest discover -s scripts -p 'test_*.py'"""
 
+import json
 import os
 import pathlib
 import sys
@@ -114,8 +115,39 @@ class ReleaseRisksTest(unittest.TestCase):
         said = self.report(Memory([landing('a')], checks=[('app', 'passed'), ('ios', 'failed'), ('web', 'running')]))
         self.assertEqual(said['CI'], ['FAILED: ios', 'still running: web'])
 
+    def test_a_cancelled_check_is_no_failure_and_counts_only_when_it_ended_in_no_other_run(self):
+        said = self.report(Memory([landing('a')], checks=[('app', 'cancelled'), ('app', 'passed'), ('ios', 'cancelled'), ('web', 'passed')]))
+        self.assertEqual(said['CI'], ['not known, cancelled: ios'])
+
     def test_a_commit_with_no_check_is_not_known_and_not_passed(self):
-        self.assertEqual(self.report(Memory([landing('a')], checks=[]))['CI'], ['not known: no check ran on this commit'])
+        self.assertEqual(self.report(Memory([landing('a')], checks=[]))['CI'], ['not known: no check ran on this commit, or on a pull request with the same files'])
+
+    def test_the_checks_of_the_pull_request_count_only_for_the_same_files(self):
+        def commit(tree, **states):
+            nodes = [{'__typename': 'StatusContext', 'context': name, 'state': state} for name, state in states.items()]
+            return {'tree': {'oid': tree}, 'statusCheckRollup': {'contexts': {'nodes': nodes}} if nodes else None}
+
+        def named(name, conclusion):
+            return {'__typename': 'CheckRun', 'name': name, 'status': 'COMPLETED', 'conclusion': conclusion}
+
+        def checks(merged, head):
+            pulls = {'nodes': [{'commits': {'nodes': [{'commit': head}]}}]}
+            answer = {'data': {'repository': {'object': {**merged, 'associatedPullRequests': pulls}}}}
+            with mock.patch.object(release_risks, 'run', return_value=json.dumps(answer)):
+                return list(release_risks.GitHub().checks('abc'))
+
+        self.assertEqual(checks(commit('t1'), commit('t1', ios='SUCCESS')), [('ios', 'passed')])
+        self.assertEqual(checks(commit('t2'), commit('t1', ios='SUCCESS')), [])
+        self.assertEqual(checks(commit('t1', app='FAILURE'), commit('t1', app='SUCCESS', ios='SUCCESS')), [('app', 'failed'), ('ios', 'passed')])
+        twice = commit('t1')
+        twice['statusCheckRollup'] = {'contexts': {'nodes': [named('test', 'FAILURE'), named('test', 'SUCCESS')]}}
+        self.assertEqual(checks(twice, commit('t2')), [('test', 'failed'), ('test', 'passed')])
+        cancelled = checks(commit('t1', app='CANCELLED'), commit('t1', app='SUCCESS'))
+        self.assertEqual(release_risks.checks(cancelled), ['passed: app'])
+
+    def test_a_red_full_run_with_no_good_one_before_it_is_the_last_one(self):
+        said = self.report(Memory([landing('a'), landing('b', 'FAILURE', said='Red')]))
+        self.assertEqual(said['FULL RUN'][-1], 'the last one FAILED on bbbbbbbbb: Red')
 
     def test_flaky_issues_are_counted_apart_from_the_bugs(self):
         issues = [{'number': 1, 'title': 'It crashes', 'labels': []}, {'number': 2, 'title': 'Flaky: x', 'labels': [{'name': 'flaky'}]}]
@@ -143,7 +175,7 @@ class ReleaseRisksTest(unittest.TestCase):
                     self.assertEqual(release_risks.main(['--ask', 'abc']), 0)
 
     def test_a_landing_that_says_it_left_nothing_red_names_no_check(self):
-        said = self.report(Memory([landing('a', body='Left red: none'), landing('b', body='**Left red:** None.')]))
+        said = self.report(Memory([landing('a', body='Left red: none'), landing('b', body='**Left red:** None.'), landing('c', body='Left red: `none`')]))
         self.assertEqual(said['LEFT RED'], ['none named'])
 
     def test_only_a_clear_yes_or_a_report_that_was_seen_lets_it_out(self):
