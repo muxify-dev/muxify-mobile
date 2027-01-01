@@ -44,13 +44,13 @@ class LocalCheckTests(unittest.TestCase):
         self.git(folder, 'add', name)
         self.git(folder, 'commit', '-qm', name)
 
-    def start(self, command, **env):
-        return subprocess.Popen([sys.executable, '-I', str(SCRIPT), 'local/test', '--', 'sh', '-c', command],
+    def start(self, command, *options, **env):
+        return subprocess.Popen([sys.executable, '-I', str(SCRIPT), *options, 'local/test', '--', 'sh', '-c', command],
                                 cwd=self.work, env={**self.env, **env}, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True)
 
-    def run_check(self, command, **env):
-        process = self.start(command, **env)
+    def run_check(self, command, *options, **env):
+        process = self.start(command, *options, **env)
         output = process.communicate(timeout=60)[0]
         return process.returncode, output
 
@@ -80,6 +80,12 @@ class LocalCheckTests(unittest.TestCase):
         code, output = self.run_check('true')
         self.assertEqual((code, self.posted()), (2, []))
         self.assertIn('rebase', output)
+
+    def test_a_branch_behind_is_checked_when_the_caller_asks_and_the_status_says_it(self):
+        self.commit(self.origin, 'second')
+        self.assertEqual(self.run_check('true', '--behind')[0], 0)
+        self.assertEqual(self.posted(), ['pending', 'success'])
+        self.assertIn('1 commits behind', self.log.read_text().splitlines()[-1])
 
     def test_a_commit_that_github_does_not_have_is_refused_before_the_run(self):
         code, output = self.run_check('echo ran', GH_FAILS='1')

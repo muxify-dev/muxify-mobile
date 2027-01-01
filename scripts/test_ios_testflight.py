@@ -375,7 +375,7 @@ class IosScriptsTest(unittest.TestCase):
                      'shared-scripts'):
             shutil.copy(SCRIPTS/name, self.originals/name)
         shutil.copy(SCRIPTS/'good_to_ship.py', self.originals/'good_to_ship.py')
-        shutil.copytree(SCRIPTS.parent/'.agents/skills/green-main', self.originals.parent/'.agents/skills/green-main')
+        shutil.copytree(SCRIPTS.parent/'.agents', self.originals.parent/'.agents')
         git(self.originals.parent, 'init', '-q')
         git(self.originals.parent, 'add', '.')
         git(self.originals.parent, 'commit', '-qm', 'one')
@@ -436,7 +436,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sorted(path.name for path in self.copies.iterdir()), ['local_check.py', 'shared-scripts'])
         self.assertRegex((self.copies/'local_check.py').read_text().splitlines()[1],
-                         r'^# local_check.py 1 - a copy of muxify-dev/muxify-mobile scripts/local_check.py @ [0-9a-f]{7}; ')
+                         r'^# local_check.py 2 - a copy of muxify-dev/muxify-mobile scripts/local_check.py @ [0-9a-f]{7}; ')
         self.assertTrue(os.access(self.copies/'local_check.py', os.X_OK))
         self.assertEqual(self.run_script('check', 'local_check.py').returncode, 0)
         result = self.run_script('update', 'local_chek.py')
@@ -457,6 +457,7 @@ class IosScriptsTest(unittest.TestCase):
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[:1] + copy[2:], original[:1] + original[2:])
         self.assertTrue((repo/'.agents/skills/green-main/agents/openai.yaml').exists())
+        self.assertFalse((repo/'.agents/skills/land-on-main').exists())
         self.assertEqual(self.run_script('check').returncode, 0)
 
         (repo/'.agents/skills/green-main/agents/openai.yaml').unlink()

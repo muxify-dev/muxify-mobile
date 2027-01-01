@@ -37,7 +37,7 @@ COUNTED = ('src/', 'modules/', 'patches/', 'ios/', 'e2e/', 'app.json', 'package.
 NATIVE = ('modules/', 'patches/', 'ios/', 'app.json', 'package.json')
 # The header lines are in the first lines of the suite's file.
 HEADER_LINES = 40
-# A changed suite must pass this many runs in a row, with the time scale below, before merge.
+# A changed suite must pass this many runs in a row, with the time scale below, before it lands.
 REPEATS = 5
 TIME_SCALE = 2
 
@@ -81,7 +81,7 @@ def git_lines(*args):
 
 
 def changed_files():
-    # The branch merges into origin/master (AGENTS.md, "Before merge"). A local master that is behind it adds the
+    # The branch merges into origin/master (AGENTS.md, "Build and land"). A local master that is behind it adds the
     # files of every commit it lacks, and so suites the branch never touched.
     upstream = 'origin/master' if git_lines('rev-parse', '--verify', '-q', 'origin/master') else 'master'
     base = git_lines('merge-base', upstream, 'HEAD')[0]
