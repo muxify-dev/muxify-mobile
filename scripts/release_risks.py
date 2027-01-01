@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# release_risks.py 3 - the original is muxify-dev/muxify-mobile scripts/release_risks.py; fix it there, then copy it.
+# release_risks.py 4 - the original is muxify-dev/muxify-mobile scripts/release_risks.py; fix it there, then copy it.
 """Shows what you risk when you release a commit. It decides nothing: a commit with no full run can go out too.
 
     python3 -I scripts/release_risks.py [<commit>]         the risks of the commit, HEAD without one
@@ -47,7 +47,8 @@ query($owner: String!, $repo: String!, $oid: GitObjectID!) {
     associatedPullRequests(first: 1) { nodes { commits(last: 1) { nodes { commit { ...checked } } } } } } } }
 }
 fragment checked on Commit { tree { oid } statusCheckRollup { contexts(first: 100) {
-  nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } }"""
+  nodes { __typename ... on CheckRun { name status conclusion checkSuite { workflowRun { workflow { name } } } }
+          ... on StatusContext { context state } } } } }"""
 
 
 class Unknown(Exception):
@@ -70,7 +71,10 @@ def results(commit):
         if node['__typename'] == 'StatusContext':
             name, result = node['context'], node['state']
         else:
-            name, result = node['name'], node['conclusion'] or 'PENDING'
+            # Two workflows can have a job of the same name, and one that passed must not hide the other.
+            workflow = (node['checkSuite'] or {}).get('workflowRun')
+            name = '%s / %s' % (workflow['workflow']['name'], node['name']) if workflow else node['name']
+            result = node['conclusion'] or 'PENDING'
         if name != GOOD and result not in ('SKIPPED', 'NEUTRAL'):
             yield name, {'SUCCESS': 'passed', 'PENDING': 'running', 'EXPECTED': 'running', 'CANCELLED': 'cancelled'}.get(result, 'failed')
 
@@ -98,14 +102,15 @@ class GitHub:
             if not page['pageInfo']['hasNextPage']:
                 break
             after = {'after': page['pageInfo']['endCursor']}
+        if not found:
+            raise Unknown('GitHub shows no history of this commit')
         return found
 
     def checks(self, sha):
         """(name, result) of each check that ran on the files of the commit. The result is passed, failed, running or cancelled."""
         commit = self.ask(CHECKS, oid=sha)
         own = list(results(commit))
-        # Two workflows can have a check of the same name, so each result stays. The commit's own result is newer than the pull request's,
-        # but a cancelled one is no result: the next merge cancels the run of this one.
+        # The commit's own result is newer than the pull request's, but a cancelled one is no result: the next merge cancels the run of this one.
         ended = {name for name, result in own if result != 'cancelled'}
         return own + [(name, result) for pull in commit['associatedPullRequests']['nodes'] for node in pull['commits']['nodes']
                       if node['commit']['tree'] == commit['tree']
@@ -169,7 +174,7 @@ def full_run(history):
                  'the last one that passed is %s, %d commits back' % (history[good]['sha'][:9], good))
     red = next((commit for commit in history[1:good] if commit['full_run'] and commit['full_run']['state'] == 'FAILURE'), None)
     if red:
-        lines.append('%s FAILED on %s: %s' % ('the last one' if good is None else 'a later one', red['sha'][:9], red['full_run']['description']))
+        lines.append('%s FAILED on %s: %s' % ('the last one before it' if good is None else 'a later one', red['sha'][:9], red['full_run']['description']))
     return lines
 
 
@@ -214,7 +219,7 @@ def checks(results):
     # A newer push or a lost machine cancels a run. That tells nothing when the same check came to an end in another run.
     ended = {name for name, result in results if result != 'cancelled'}
     results = [(name, result) for name, result in results if result != 'cancelled' or name not in ended]
-    lines = ['%s: %s' % (word, ', '.join(sorted(name for name, each in results if each == result)))
+    lines = ['%s: %s' % (word, ', '.join(sorted({name for name, each in results if each == result})))
              for result, word in (('failed', 'FAILED'), ('running', 'still running'), ('cancelled', 'not known, cancelled')) if any(each == result for _, each in results)]
     return lines or ['passed: ' + ', '.join(sorted({name for name, _ in results}))]
 
