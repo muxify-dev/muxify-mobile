@@ -34,7 +34,7 @@ const change = (to: readonly Left[]) => {
 /** Tells of the end of a write whose sheet is gone. `again` is what Edit again does. */
 export function postLeftWrite(end: LeftEnd, again?: () => void): void {
   say(`a write whose sheet is gone ended: ${end.title}`);
-  change([...left, { id: next++, at: systemClock.now(), end, again: end.refused ? again : undefined }]);
+  change([...left, { id: next++, at: systemClock.now(), end, again: end.how === 'refused' ? again : undefined }]);
 }
 
 const subscribe = (listener: () => void) => {
@@ -55,6 +55,7 @@ export function useLeftWriteNotices(): ScreenNotice[] {
       key: `left-write-${one.id}`,
       title: one.end.title,
       reason: one.end.reason,
+      done: one.end.how === 'done',
       at: one.at,
       close: { by: 'x', onClose: close, actions: again.length ? [again[0]!] : [] },
     };
