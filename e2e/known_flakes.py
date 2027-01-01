@@ -125,11 +125,11 @@ def records_of(root, check):
     return own + harness_records(root)
 
 
-def match(root, check, log):
+def match(root, check, log, today=None):
     """The first valid record of a check whose symptom the log shows, or None."""
     for record in records_of(root, check):
         fields = {name: value for name, value in record.items() if name != 'where'}
-        if not problems_of(fields) and re.search(record['symptom'], log):
+        if not problems_of(fields, today) and re.search(record['symptom'], log):
             return record
     return None
 

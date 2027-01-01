@@ -78,18 +78,18 @@ class KnownFlakesTest(unittest.TestCase):
         launch = RECORD.replace('no "the sheet\'s rows"', 'the app never launched')
         root = self.tree({'tabs.sh': RECORD, 'other.sh': '', 'sandbox.sh': launch})
         log = 'wait_until: no "the sheet\'s rows" after 25s × 1\n'
-        self.assertEqual(known_flakes.match(root, 'tabs', log)['where'], 'e2e/tabs.sh:1')
-        self.assertIsNone(known_flakes.match(root, 'other', log))
-        self.assertEqual(known_flakes.match(root, 'other', 'FAIL: the app never launched')['where'], 'e2e/sandbox.sh:1')
+        self.assertEqual(known_flakes.match(root, 'tabs', log, today=TODAY)['where'], 'e2e/tabs.sh:1')
+        self.assertIsNone(known_flakes.match(root, 'other', log, today=TODAY))
+        self.assertEqual(known_flakes.match(root, 'other', 'FAIL: the app never launched', today=TODAY)['where'], 'e2e/sandbox.sh:1')
 
     def test_a_jest_check_finds_its_file(self):
         root = self.tree({'feed.test.ts': TS_RECORD})
         log = 'no "the sheet\'s rows"'
-        self.assertEqual(known_flakes.match(root, 'jest:feed', log)['where'], 'e2e/feed.test.ts:1')
+        self.assertEqual(known_flakes.match(root, 'jest:feed', log, today=TODAY)['where'], 'e2e/feed.test.ts:1')
 
     def test_a_record_with_a_bad_field_excuses_nothing(self):
         root = self.tree({'tabs.sh': RECORD.replace('reruns: 1', 'reruns: 5')})
-        self.assertIsNone(known_flakes.match(root, 'tabs', 'no "the sheet\'s rows"'))
+        self.assertIsNone(known_flakes.match(root, 'tabs', 'no "the sheet\'s rows"', today=TODAY))
         self.assertEqual(len(known_flakes.problems(root, TODAY)), 1)
 
     def test_the_repository_passes(self):
