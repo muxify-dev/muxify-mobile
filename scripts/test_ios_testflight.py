@@ -128,6 +128,13 @@ class IosTestflightTest(unittest.TestCase):
         # An export sends nothing to Apple, so it asks nothing.
         self.assertEqual(self.run_script(UPLOAD='0').returncode, 0)
 
+    def test_the_release_report_is_about_the_part_that_the_makefile_names(self):
+        (self.repo/'scripts/release_risks.py').write_text('import sys\nprint("risks", sys.argv[1:])\nsys.exit(5)\n')
+        git(self.repo, 'add', '-A')
+        git(self.repo, 'commit', '-qm', 'the report')
+        self.assertIn("risks ['--ask']", self.run_script().stdout)
+        self.assertIn("risks ['--part', 'my app', '--ask']", self.run_script(IOS_PART='my app').stdout)
+
     def test_upload_0_only_exports(self):
         result = self.run_script(UPLOAD='0')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -410,7 +417,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = (self.copies/'ios-testflight').read_text().splitlines()
         original = (self.originals/'ios-testflight').read_text().splitlines()
-        self.assertRegex(copy[1], r'^# ios-testflight 5 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
+        self.assertRegex(copy[1], r'^# ios-testflight 6 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[2:], original[2:])
         self.assertTrue(os.access(self.copies/'ios-testflight', os.X_OK))

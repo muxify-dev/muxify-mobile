@@ -1,5 +1,5 @@
 #!/bin/bash
-# ios-testflight 5 - the original is muxify-dev/muxify-mobile scripts/ios-testflight; fix it there, then copy it.
+# ios-testflight 6 - the original is muxify-dev/muxify-mobile scripts/ios-testflight; fix it there, then copy it.
 #
 # Archives the app of this repo and uploads it to App Store Connect, where TestFlight shows it after Apple processed
 # it. A repo gives its settings in its Makefile and includes scripts/ios-testflight.mk, so everyone runs:
@@ -26,6 +26,7 @@
 # Settings: the ones of scripts/ios-install: IOS_PROJECT or IOS_WORKSPACE, IOS_SCHEME, and IOS_PREPARE.
 #           IOS_TESTFLIGHT_RUN: a program that make testflight starts this script through. It gets the script as its
 #           arguments, and can ask for an approval or set the credentials of asc.
+#           IOS_PART: the part of scripts/ship-parts.ini that this app is, in a repo that lists its parts there.
 # Options:  UPLOAD=1|0 (1), NEXT=<x.y.z> for a cut, TEAM=<Apple team id> to sign with your own team.
 #
 # Before an upload, a repo that has scripts/release_risks.py shows the risks of the commit and asks you, except when the
@@ -261,7 +262,7 @@ main() {
   read_version
   ARCHIVE=$TMP/app.xcarchive
   # Before the archive, so that nobody has to come back for the question.
-  if [ "$UPLOAD" = 1 ] && [ -e scripts/release_risks.py ]; then python3 -I scripts/release_risks.py --ask || exit; fi
+  if [ "$UPLOAD" = 1 ] && [ -e scripts/release_risks.py ]; then python3 -I scripts/release_risks.py ${IOS_PART:+--part "$IOS_PART"} --ask || exit; fi
 
   if [ -n "$IOS_PREPARE" ]; then
     say "Preparing: $IOS_PREPARE"
