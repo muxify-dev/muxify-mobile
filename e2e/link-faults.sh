@@ -37,6 +37,9 @@ close_sheet() {
   ad wait absent 'label="Close Choose"' 8000 >/dev/null
   ad wait stable 500 8000 >/dev/null
 }
+# A refused dial ends "Trying now…" after 1 s, before the picture. So the dial gets no answer while the suite takes the tree and the picture.
+hold_dial() { link_fault on connection.no-answer && link_fault off connection.drops || fail "could not hold the dial"; }
+refuse_dial() { link_fault on connection.drops '{"downMs":"until-end"}' && link_fault off connection.no-answer || fail "could not refuse the dial"; }
 ad wait stable 500 8000 >/dev/null
 open_sheet
 sheet_picture available
@@ -45,17 +48,21 @@ close_sheet
 check_stages link_fault on connection.drops '{"downMs":"until-end"}'
 wait_until 10 "the control client to leave" dropped || fail "the link stayed open"
 ad is text 'id="attached-session"' 0 >/dev/null || fail "the Session left the screen"
+hold_dial
 ad press 'id="header-doing"' >/dev/null || fail "could not tap Try now"
 ad wait 'id="header-doing" label="Trying now…"' 3000 >/dev/null || fail "no retry progress"
 capture trying
+refuse_dial
 ad is absent 'label="Close Choose"' >/dev/null || fail "Try now opened the Title Sheet"
 cat e2e/lib/Screen.swift e2e/host-problem/appearance.swift | swift - "$SHOTS" trying
 open_sheet
 ad wait 'label="No answer · Try now"' 10000 >/dev/null || fail "no retry in Choose"
 sheet_picture unavailable
+hold_dial
 ad press 'role=button label="No answer · Try now"' >/dev/null
 ad wait 'label="Trying now…"' 3000 >/dev/null || fail "no progress in Choose"
 sheet_picture trying
+refuse_dial
 cat e2e/lib/Screen.swift e2e/lib/TitleSheet.swift | swift - "$pictures"
 close_sheet
 link_fault off connection.drops
