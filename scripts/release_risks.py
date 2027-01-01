@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# release_risks.py 1 - the original is muxify-dev/muxify-mobile scripts/release_risks.py; fix it there, then copy it.
+# release_risks.py 2 - the original is muxify-dev/muxify-mobile scripts/release_risks.py; fix it there, then copy it.
 """Shows what you risk when you release a commit. It decides nothing: a commit with no full run can go out too.
 
     python3 -I scripts/release_risks.py [<commit>]         the risks of the commit, HEAD without one
@@ -98,7 +98,9 @@ class GitHub:
                 yield name, {'SUCCESS': 'passed', 'PENDING': 'running', 'EXPECTED': 'running'}.get(result, 'failed')
 
     def issues(self):
-        return json.loads(run('gh', 'issue', 'list', '--state', 'open', '--limit', '200', '--json', 'number,title,labels'))
+        found = json.loads(run('gh', 'issue', 'list', '--state', 'open', '--limit', '200', '--json', 'number,title,labels'))
+        return [{'number': issue['number'], 'title': issue['title'], 'labels': [{'name': label['name']} for label in issue['labels']]}
+                for issue in found]
 
 
 class Checkout:
@@ -130,6 +132,9 @@ def known(read):
         return read(), None
     except Unknown as unknown:
         return None, 'not known: %s' % unknown
+    except (ValueError, LookupError, TypeError):
+        # gh can succeed with a page of a proxy, or with data of another shape. That must not stop a release.
+        return None, 'not known: GitHub gave an answer that nobody can read'
 
 
 def some(lines):
@@ -170,7 +175,7 @@ def not_tested(history, checkout):
 def left_red(commit):
     body = re.sub(r'<!--.*?-->|```.*?```', '', (commit['pull'] or {}).get('body') or '', flags=re.S)
     return ['#%d %s' % (commit['pull']['number'], re.sub(r'[*]+', '', line).strip(' -')) for line in body.splitlines()
-            if re.match(r'[\s*-]*Left red:', line)]
+            if re.match(r'[\s*-]*Left red:(?![\s*]*none\b)', line, re.I)]
 
 
 def door(commit):

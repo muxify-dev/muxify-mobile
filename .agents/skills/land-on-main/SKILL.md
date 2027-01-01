@@ -1,5 +1,5 @@
 ---
-# land-on-main 2 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
+# land-on-main 3 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
 name: land-on-main
 description: "Land finished work in a repository that lands once (its merge policy is `ask`, or it has `.agents/skills/land-on-main`): an agent that did not write the change checks the whole branch, writes its PR, and merges it or asks for the go, as the merge policy says. Use when the work on a branch is built, when the user says to land it, or when they give the go for a PR that waits."
 ---
@@ -48,7 +48,9 @@ command, or no answer from it, the policy is `ask`.
    and leave. Push that commit then, but before a check that posts its result
    to the commit, such as `make local-check`: GitHub must have the commit first.
    A result that the author has for this same commit counts. While a check of
-   the author runs, wait for it before you change a file.
+   the author runs, wait for it before you change a file. When you already know
+   that you will change the commit, ask the author to stop that check, and wait
+   for the check when you cannot ask.
 5. **Open the PR**, or update the one that exists. Write its body with the
    `pr` skill. Where you do not have that skill, say what changed, how to undo
    it, and what does not come back. The evidence names each required check
@@ -100,7 +102,7 @@ After the merge, the agent that made the worktree removes it, with its branch.
 When you rebased or amended the branch, give that agent the old and the new
 commit, because a branch on top of it needs them for its own rebase.
 Where the repository has `scripts/good_to_ship.py`, run its `last-good` after
-the merge. When that commit is more than a day old, propose `/green-main` to the
+the merge. When it names no commit, or one that is more than a day old, propose `/green-main` to the
 user in your report.
 
 ## The checks

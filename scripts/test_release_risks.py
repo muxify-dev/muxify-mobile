@@ -133,6 +133,19 @@ class ReleaseRisksTest(unittest.TestCase):
             stdin.isatty.return_value = terminal
             return release_risks.agreed()
 
+    def test_when_github_gives_an_answer_of_another_shape_every_line_is_not_known_and_a_yes_still_counts(self):
+        for answer in '', '<html>', 'null', '{"data": null}', '{"data": {"repository": {"object": {}}}}', '[1]':
+            with self.subTest(answer), mock.patch.object(release_risks, 'run', return_value=answer):
+                said = self.report(release_risks.GitHub())
+                for name in 'FULL RUN', 'NOT TESTED', 'LEFT RED', "CAN'T UNDO", 'CI', 'BUGS', 'FLAKY':
+                    self.assertTrue(said[name][0].startswith('not known: '), said)
+                with mock.patch.dict(os.environ, RISKS='seen'), mock.patch('builtins.print'):
+                    self.assertEqual(release_risks.main(['--ask', 'abc']), 0)
+
+    def test_a_landing_that_says_it_left_nothing_red_names_no_check(self):
+        said = self.report(Memory([landing('a', body='Left red: none'), landing('b', body='**Left red:** None.')]))
+        self.assertEqual(said['LEFT RED'], ['none named'])
+
     def test_only_a_clear_yes_or_a_report_that_was_seen_lets_it_out(self):
         self.assertTrue(self.answer('y'))
         self.assertFalse(self.answer(''))
