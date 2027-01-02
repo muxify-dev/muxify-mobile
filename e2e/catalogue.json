@@ -165,7 +165,7 @@
  },
  "seam:url-scheme": {
   "limit": 1,
-  "proves": "A muxify:// link opens the Pane past the iOS alert, and Back goes to Home"
+  "proves": "A muxify:// link opens the Pane past the iOS alert, and Back from a link in a page shows that page again"
  },
  "seam:web-proxy": {
   "limit": 1,

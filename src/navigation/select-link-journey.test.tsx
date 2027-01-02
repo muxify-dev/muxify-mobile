@@ -38,13 +38,23 @@ it('opens the Terminal Screen of the named Session, and says why when it cannot'
   await follow('/select?host=desktop&session=work%2Fmy%20api%2050%25');
   expect(app.pathname()).toBe('/terminal');
   await app.waitFor('work/my api 50%');
+  expect(app.backTitle()).toBeNull();
 
-  // A link that comes while other screens are up takes their place: Back still goes to Home.
+  // A link that comes over another screen goes Back to that screen, and the button says so.
   await act(async () => router.push('/settings'));
   app.hostServer.pushes.topic = topicPush('bay', 'Bay', [{ id: '$2', name: 'bay-1' }]);
   await follow('/select?host=desktop&topic=bay');
   expect(app.pathname()).toBe('/terminal');
   await app.waitFor('bay-1');
+  expect(app.backTitle()).toBe('Settings');
+  await app.back();
+  expect(app.pathname()).toBe('/settings');
+  // The first link's Session was under Settings. It opens again, and only then Back goes to Home.
+  await app.back();
+  await app.idle(0);
+  expect(app.pathname()).toBe('/terminal');
+  await app.waitFor('work/my api 50%');
+  expect(app.backTitle()).toBeNull();
   await app.back();
   expect(app.pathname()).toBe('/');
 

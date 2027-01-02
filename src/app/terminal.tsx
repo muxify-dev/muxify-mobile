@@ -95,6 +95,9 @@ import { describeError } from '@/lib/describe-error';
 import { directoryName } from '@/lib/paths';
 import { coast, createVelocityTracker, isFlick } from '@/lib/inertia';
 import { panAxis, swipeOf, type PanAxis } from '@/lib/pan-axis';
+import { overHome } from '@/navigation/link-stack';
+import { resetStack } from '@/navigation/reset-stack';
+import { useBackName } from '@/navigation/use-back-name';
 import { useBackSwipe } from '@/navigation/use-back-swipe';
 import {
   anyArmed,
@@ -200,6 +203,7 @@ type PickerState = { open: false } | { open: true; error?: string };
 export default function TerminalScreen() {
   const router = useRouter();
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
+  useBackName();
   /** The Session from an external link or a cold start's Last Place. */
   const routeSession = useLocalSearchParams<RouteSession>();
   const insets = useSafeAreaInsets();
@@ -235,11 +239,10 @@ export default function TerminalScreen() {
       if (!navigation.isFocused()) return;
       const stack = navigation.getState();
       if (!stack || stack.routes[stack.index]?.name !== 'terminal') return;
-      if (stack.index === 1 && stack.routes[0]?.name === 'index') return;
-      const home = stack.routes.find((route) => route.name === 'index') ?? { name: 'index' };
-      const routes: { key?: string; name: string; params?: object }[] = [home, stack.routes[stack.index]];
+      const routes = overHome(stack.routes);
+      if (routes === stack.routes) return;
       say('restoring Home under the Terminal');
-      navigation.reset({ index: 1, routes });
+      resetStack(navigation, routes);
     };
     const stop = navigation.addListener('state', ensureParents);
     ensureParents();
