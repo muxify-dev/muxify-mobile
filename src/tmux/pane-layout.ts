@@ -202,6 +202,18 @@ export function windowSlide(
   return hidden - slid < cell.height ? hidden : slid;
 }
 
+/** Where a Temporary Client's terminal goes: the Window in its place, and the status line in sight only while the cursor is in it. */
+export function overlayTop(
+  visibleHeight: number,
+  cell: Extent | null,
+  { rows, statusRows, statusOnTop, rowInSight }: { rows: number; statusRows: number; statusOnTop: boolean; rowInSight: number },
+): number {
+  const height = cell?.height ?? 0;
+  if (!statusOnTop) return -windowSlide(visibleHeight, (rows + (rowInSight < rows ? 0 : statusRows)) * height, cell, rowInSight);
+  if (rowInSight < statusRows) return 0;
+  return -statusRows * height - windowSlide(visibleHeight, rows * height, cell, rowInSight - statusRows);
+}
+
 /** Covers the partial row at the top without moving the last row below the keys. */
 export function clippedRowHeight(slide: number, cell: Extent | null): number {
   if (slide <= 0 || !cell || cell.height <= 0) return 0;

@@ -66,6 +66,14 @@ public final class PaneCoreModule: Module {
         }
       }
     }.runOnQueue(.main)
+    // An empty screen changes nothing, and it waits like the screen of a Pane: the view can have its grid before the terminal.
+    AsyncFunction("surfaceSized") { [weak self] (tag: Int, columns: Int, rows: Int, promise: Promise) in
+      MainActor.assumeIsolated {
+        guard PaneSurfaceBridge.write(context: self?.appContext, tag: tag, bytes: Data(), isScreen: true, columns: columns, rows: rows)
+        else { return promise.resolve(false) }
+        PaneSurfaceBridge.drawn(context: self?.appContext, tag: tag) { promise.resolve($0) }
+      }
+    }.runOnQueue(.main)
     Function("stepLane") { (request: String) throws -> String in
       try LaneBridge.step(request)
     }

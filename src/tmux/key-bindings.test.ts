@@ -63,7 +63,7 @@ describe('reading keys by the key tables of a Host', () => {
   it('says so when a binding opens a screen', () => {
     const read = reader();
     read(ctrl('b'));
-    expect(read(text('s'), 100)).toEqual({ kind: 'screen' });
+    expect(read(text('s'), 100)).toEqual({ kind: 'screen', command: expect.stringContaining('choose-tree') });
     expect(read(text('s'), 200)).toEqual({ kind: 'plain' });
   });
 

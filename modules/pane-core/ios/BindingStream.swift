@@ -66,9 +66,9 @@ struct BindingStream {
     let next = table.next(after: key, in: place)
     let keys = (waiting?.keys ?? []) + [key]
     // tmux looks for the prefix before it looks for a binding of the same key.
-    if next != .waits("prefix"), table.opensTmuxScreen(key, table: place) != nil {
+    if next != .waits("prefix"), let command = table.opensTmuxScreen(key, table: place) {
       waiting = nil
-      return ["kind": "screen"]
+      return ["kind": "screen", "command": command]
     }
     if case .waits(let other) = next {
       waiting = Waiting(keys: keys, table: other, pane: pane, since: now)

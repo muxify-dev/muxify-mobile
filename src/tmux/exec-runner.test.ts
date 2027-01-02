@@ -8,6 +8,7 @@ function fakeShell(answer: Partial<TmuxExecResult> & { exitCode: number }) {
       ran.push(command);
       return { stdout: '', stderr: '', ...answer };
     },
+    openTerminal: () => Promise.reject(new Error('not in this test')),
     openControl: () => Promise.reject(new Error('not this path')),
   };
   return { transport, ran };

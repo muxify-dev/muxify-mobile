@@ -791,6 +791,13 @@ ADR 0116.
 _Avoid_: Keyboard Shortcut, which is a command-key chord that the app itself acts
 on
 
+**Temporary Client**:
+A second tmux Client, with a terminal, that the Attach opens over the same SSH
+Connection for what only such a Client gets: a mode of a Pane such as copy mode,
+a menu, a list, a prompt or a popup. The Terminal View draws it over the Panes,
+and it ends when that screen is gone. See ADR 0117.
+_Avoid_: overlay client, popup client
+
 **Control Connection**:
 The single SSH channel running `tmux -C attach`, carrying Control Commands and
 Pane output in both directions. It asks for no terminal, which is why tmux sets

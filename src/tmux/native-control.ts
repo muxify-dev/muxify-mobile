@@ -15,6 +15,11 @@ export function readSurfaceRows(tag: number): Promise<[string, string] | null> {
   return requireNativeModule<{ readRows(tag: number): Promise<[string, string] | null> }>('PaneCore').readRows(tag);
 }
 
+/** Answers when the terminal of a Surface has this grid. Text that it reads before has the wrong width. False when it did not get it. */
+export function surfaceSized(tag: number, cols: number, rows: number): Promise<boolean> {
+  return requireNativeModule<{ surfaceSized(tag: number, cols: number, rows: number): Promise<boolean> }>('PaneCore').surfaceSized(tag, cols, rows);
+}
+
 export interface PaneKeys {
   step(request: string): string;
 }

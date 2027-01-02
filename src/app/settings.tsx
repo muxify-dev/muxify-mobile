@@ -223,7 +223,7 @@ export default function SettingsScreen() {
               A phone is too narrow to read two Panes side by side, so a split Session arrives
               with one Pane filling the Window. The Panes sheet turns it off per Session.
               With tmux key bindings, the prefix and the other keys that the Host&apos;s tmux binds run
-              their tmux command. Copy mode, menus and lists do not show yet.
+              their tmux command, and the app shows copy mode, menus and lists.
             </Text>
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>

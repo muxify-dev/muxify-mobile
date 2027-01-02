@@ -328,7 +328,11 @@ export function createPaneView(
   /** What the view types. A paste does not come from the Surface. */
   input: Pick<PaneInput, 'type' | 'press'>,
   initialEvents: PaneViewEvents,
-  options: { clock?: Clock; log?: Log; scrollLog?: ScrollLog } = {},
+  options: {
+    clock?: Clock; log?: Log; scrollLog?: ScrollLog;
+    /** A tmux screen over the Panes, which takes the drags while it is open. */
+    cover?: { isOpen(): boolean; scroll(lines: number): boolean };
+  } = {},
 ): PaneView {
   const clock = options.clock ?? systemClock;
   const say = speakingAs(options.log ?? silentLog, `pane ${paneId}`);
@@ -1113,7 +1117,7 @@ export function createPaneView(
     scrolledBack: () => back > 0,
 
     beginSelection(press: SurfacePoint): boolean {
-      const refused = disposed ? 'the view is gone' : !binding && !finalRead && !seen.read(back, 1).length ? 'no kept text'
+      const refused = disposed ? 'the view is gone' : options.cover?.isOpen() ? 'a tmux screen covers the Pane' : !binding && !finalRead && !seen.read(back, 1).length ? 'no kept text'
         : selection ? 'a Selection is already open'
         : surface === null ? 'no Surface' : grid === null ? 'no grid yet' : null;
       if (refused !== null) {
@@ -1135,7 +1139,7 @@ export function createPaneView(
     },
 
     scroll(lines: number, size: Grid): void {
-      if (disposed || lines === 0) return;
+      if (disposed || lines === 0 || options.cover?.scroll(lines)) return;
       if (!binding) {
         if (finalRead) {
           void finalRead.then(() => {

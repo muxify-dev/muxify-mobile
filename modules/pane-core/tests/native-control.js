@@ -52,3 +52,5 @@ exports.createLoadingAnimation = () => {
       native.step(animation, 'frame:' + JSON.stringify({ elapsedMs, columns, rows, reduceMotion })),
   };
 };
+
+exports.surfaceSized = async () => true;

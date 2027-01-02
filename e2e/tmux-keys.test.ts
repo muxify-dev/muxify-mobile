@@ -126,6 +126,7 @@ function dockerTarget(image: string): Target {
 function controlTransport(target: Target): TmuxTransport {
   return {
     exec: async () => { throw new Error('unused'); },
+    openTerminal: () => Promise.reject(new Error('not in this test')),
     openControl: async (command, events) => {
       const child = target.spawnControl(command);
       child.stdout!.on('data', (data: Buffer) =>

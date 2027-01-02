@@ -52,6 +52,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     makeAhead: false,
     staysOnPane: false,
     rowInSight: null,
+    overlay: null,
     alternate: false,
     input: [],
   });
@@ -109,6 +110,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     view: () => {
       throw new Error('no views here');
     },
+    overlaySurface: () => {},
     surfaceForPane: () => {},
     paneGridReported: () => {},
     windowGridReported: () => {},

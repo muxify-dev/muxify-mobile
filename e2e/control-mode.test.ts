@@ -148,6 +148,8 @@ interface LinkTap {
   deafFrom?: string;
   /** While true, a line written is kept in `lines` and never reaches tmux: the link died before it left. */
   unsent?: boolean;
+  /** How many Temporary Clients opened. */
+  terminals?: number;
   /** The next Connection opens when this resolves. */
   gate: Promise<void>;
 }
@@ -155,6 +157,24 @@ interface LinkTap {
 function localTransport(children: ChildProcess[], tap?: LinkTap): TmuxTransport {
   return {
     exec: () => Promise.reject(new Error('not used by this check')),
+    async openTerminal(command: string, { cols, rows }, events) {
+      const child = spawn('python3', ['-I', join(__dirname, 'lib/run-in-pty.py'), String(cols), String(rows),
+        command.replace('exec tmux ', `exec tmux -L ${SOCKET} `)]);
+      children.push(child);
+      if (tap) tap.terminals = (tap.terminals ?? 0) + 1;
+      let open = true;
+      child.stdin.on('error', () => {});
+      child.stdout.on('data', (data: Buffer) => {
+        if (!tap?.deaf) events.onData(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
+      });
+      child.on('close', () => { open = false; events.onClosed(undefined); });
+      return {
+        write: (bytes) => void child.stdin.write(Buffer.from(bytes)),
+        isOpen: () => open,
+        resize: () => {},
+        close: async () => void child.kill(),
+      };
+    },
     async openControl(command: string, events: ControlChannelEvents): Promise<ControlChannel> {
       const child = spawn('/bin/sh', ['-c', command.replace(/^tmux /, `tmux -L ${SOCKET} `)]);
       children.push(child);
@@ -221,6 +241,11 @@ function recordingSurface() {
 
 /** The Attaches of the test that runs now. One that outlives its test zooms the Window against the next test's Attach. */
 const opened: Attach[] = [];
+
+/** The words of a tmux command, with its quotes read as tmux reads them. */
+function parsed(command: string): string[] {
+  return (command.match(/"[^"]*"|\S+/g) ?? []).map((word) => word.replace(/^"|"$/g, ''));
+}
 
 function attachTo(options: { sessionName?: string; record?: Host; colours?: PaneColours; tap?: LinkTap } = {}) {
   const children: ChildProcess[] = [];
@@ -310,6 +335,7 @@ describe('the Attach, against a real tmux', () => {
         const line = command.replace(/^tmux /, `tmux -L ${SOCKET} `);
         return { stdout: execFileSync('/bin/sh', ['-c', line], { encoding: 'utf8' }), stderr: '', exitCode: 0 };
       },
+      openTerminal: () => Promise.reject(new Error('not in this test')),
       openControl: () => Promise.reject(new Error('unexpected Attach')),
     }));
     expect((await client.listSessions()).map((session) => session.name)).toContain(SESSION);
@@ -1374,6 +1400,9 @@ describe('tmux key bindings, against a real tmux', () => {
     // tmux's own bindings, not those of this machine's user.
     tmux(['-f', '/dev/null', 'new-session', '-d', '-s', KEYS, '-x', '40', '-y', '20', 'cat -v']);
     tmux(['set-option', '-g', 'default-command', 'cat -v']);
+    // tmux takes vi keys from the EDITOR of this machine.
+    tmux(['set-option', '-g', 'status-keys', 'emacs']);
+    tmux(['set-option', '-gw', 'mode-keys', 'emacs']);
   });
 
   afterEach(async () => {
@@ -1445,26 +1474,161 @@ describe('tmux key bindings, against a real tmux', () => {
     await until('the new binding', () => tmux(['show-options', '-gqv', '@pressed']).trim() === 'yes');
   }, 20000);
 
-  it('says that it cannot show a list, and types nothing', async () => {
-    const { attach, shown, type, press } = await keyboard();
-    press();
-    type('s');
-    await until('the notice', () => attach.state().trouble?.text.includes('menus, lists and prompts') ?? false);
-    await wait(200);
-    expect(mode(shown)).toBe('');
-    expect(screen(shown).trim()).toBe('');
-  }, 20000);
+  /** A keyboard, and a Surface for each overlay, as the Terminal Screen gives it. */
+  async function screenKeyboard() {
+    const phone = await keyboard();
+    let drawn = '';
+    let id = 0;
+    phone.attach.subscribe(({ overlay }) => {
+      if (!overlay || overlay.id === id) return;
+      id = overlay.id;
+      drawn = '';
+      const decoder = new TextDecoder();
+      queueMicrotask(() => phone.attach.overlaySurface(overlay.id, {
+        write: async (bytes) => void (drawn += decoder.decode(bytes, { stream: true })),
+      }));
+    });
+    const overlay = () => phone.attach.state().overlay;
+    return {
+      ...phone, overlay, drawn: () => drawn,
+      shows: (text: string) => until(`${text} on the phone`, () => overlay()?.shown === true && drawn.includes(text)),
+      gone: () => until('the end of the overlay', () => overlay() === null),
+    };
+  }
+  const clients = () => tmux(['list-clients', '-F', '#{client_control_mode}']).trim().split('\n');
 
-  it('says that copy mode covers the Pane, and leaves it with q', async () => {
-    const { attach, shown, type, press } = await keyboard();
+  it('shows copy mode, gives it the keys, and is back in the program after q', async () => {
+    const { attach, shown, type, press, shows, gone, overlay } = await screenKeyboard();
+    type('text');
+    await until('the text', () => screen(shown).includes('text'));
+    const size = tmux(['display-message', '-p', '-t', KEYS, '#{window_width}x#{window_height}']);
     press();
     type('[');
-    await until('copy mode', () => mode(shown) === 'copy-mode');
-    await until('the notice', () => attach.state().trouble?.text.includes('copy mode') ?? false);
+    // With no wait: the first key after the binding is for copy mode.
+    type('\x1b[A');
+    await shows('text');
+    await until('the cursor of copy mode', () => tmux(['display-message', '-p', '-t', shown, '#{pane_mode} #{selection_present}']).startsWith('copy-mode'));
+    expect(tmux(['display-message', '-p', '-t', KEYS, '#{window_width}x#{window_height}'])).toBe(size);
+    expect(overlay()).toMatchObject({ statusRows: 1, statusOnTop: false });
+    type('q');
+    type('k');
+    await gone();
+    await until('the key after q in the program', () => screen(shown).includes('textk'));
+    await until('only the control Client', () => clients().join() === '1');
+    expect(attach.state().input).toEqual([]);
+    expect(attach.state().trouble).toBeNull();
+  }, 20000);
+
+  it.each([
+    ['a list', 'choose-tree -Zs', '1 windows', 'q', ''],
+    ['a menu', 'display-menu -T MENU one 1 "set-option -g @picked menu"', 'MENU', '1', 'menu'],
+    ['a prompt', 'command-prompt -p NAME "set-option -g @picked \'%%\'"', 'NAME', 'ab c\r', 'ab c'],
+    ['a question', 'confirm-before -p SURE "set-option -g @picked yes"', 'SURE', 'y', 'yes'],
+  ])('shows %s, gives it the keys, and gives the next key to the program', async (_name, command, text, answer, picked) => {
+    tmux(['set-option', '-gu', '@picked']);
+    tmux(['bind-key', 'g', ...parsed(command)]);
+    const { shown, type, press, shows, gone } = await screenKeyboard();
+    press();
+    await wait(200);
+    type('g');
+    await shows(text);
+    for (const key of answer) type(key);
+    await gone();
+    type('k');
+    await until('the next key in the program', () => screen(shown).includes('k'));
+    expect(screen(shown).trim()).toBe('k');
+    expect(tmux(['show-options', '-gqv', '@picked']).trim()).toBe(picked);
+    await until('only the control Client', () => clients().join() === '1');
+  }, 20000);
+
+  it('searches in copy mode', async () => {
+    tmux(['respawn-pane', '-k', '-t', KEYS, 'printf "needle\\nhay\\n"; cat']);
+    tmux(['set-option', '-gw', 'mode-keys', 'vi']);
+    const { shown, type, press, shows } = await screenKeyboard();
+    press();
+    type('[');
+    await shows('hay');
+    for (const key of '?needle') type(key);
+    type('\r');
+    await until('the match', () => tmux(['display-message', '-p', '-t', shown, '#{search_present} #{copy_cursor_line}']).startsWith('1 needle'));
+  }, 20000);
+
+  it('follows a list to another Session', async () => {
+    tmux(['new-session', '-d', '-s', 'aaa', '-x', '40', '-y', '20', 'cat']);
+    const { attach, type, press, shows } = await screenKeyboard();
+    press();
+    type('s');
+    await shows('aaa');
+    type('\x1b[B');
+    type('\r');
+    await until('the other Session', () => attach.state().sessionName === 'aaa');
+  }, 20000);
+
+  it('has the row of a prompt in sight, and the Window again after it', async () => {
+    const { type, press, shows, overlay } = await screenKeyboard();
+    press();
+    type('[');
+    await shows('');
+    const { rows } = overlay()!;
+    await until('the cursor in the Window', () => (overlay()?.rowInSight ?? rows) < rows);
+    press();
+    type(':');
+    await until('the prompt of tmux in sight', () => overlay()?.rowInSight === rows);
+    type('\x1b');
+    await until('the Window in sight', () => (overlay()?.rowInSight ?? rows) < rows);
+  }, 20000);
+
+  it('types into the program of a popup', async () => {
+    tmux(['bind-key', 'g', 'display-popup', '-E', 'printf POPUP; read -r line; tmux set-option -g @picked "$line"']);
+    const { type, press, shows, gone } = await screenKeyboard();
+    press();
+    await wait(200);
+    type('g');
+    await shows('POPUP');
+    type('hi');
+    type('\r');
+    await gone();
+    await until('the line in the program', () => tmux(['show-options', '-gqv', '@picked']).trim() === 'hi');
+  }, 20000);
+
+  it('follows copy mode that another Client starts and ends, and scrolls it with a finger', async () => {
+    tmux(['respawn-pane', '-k', '-t', KEYS, 'seq 1 200; cat']);
+    const { attach, shown, shows, gone, tap } = await screenKeyboard();
+    tmux(['copy-mode', '-t', shown]);
+    await shows('200');
+    attach.view(shown).scroll(5, GRID);
+    attach.view(shown).scroll(3, GRID);
+    await until('the scroll', () => tmux(['display-message', '-p', '-t', shown, '#{scroll_position}']).trim() === '8');
+    tmux(['send-keys', '-t', shown, '-X', 'cancel']);
+    await gone();
+    expect(tap.terminals).toBe(1);
+  }, 20000);
+
+  it('shows copy mode again after the link breaks, and types no old key', async () => {
+    const { attach, children, tap, shown, type, press, shows, overlay } = await screenKeyboard();
+    press();
+    type('[');
+    await shows('');
+    let open!: () => void;
+    tap.gate = new Promise<void>((resolve) => { open = resolve; });
+    for (const child of children) child.kill('SIGKILL');
+    await reaches(attach, 'reconnecting');
+    expect(overlay()).toBeNull();
+    open();
+    await reaches(attach, 'connected');
+    await shows('');
     type('q');
     await until('the end of copy mode', () => mode(shown) === '');
     type('k');
     await until('a key in the program', () => screen(shown).trim() === 'k');
+  }, 20000);
+
+  it('opens no second Client while the toggle is off', async () => {
+    const { attach, tap, shown } = await keyboard(false);
+    tmux(['copy-mode', '-t', shown]);
+    await wait(500);
+    expect(attach.state().overlay).toBeNull();
+    expect(tap.terminals).toBeUndefined();
   }, 20000);
 
   it('says that the detach binding disconnected the phone, and not that the Session ended', async () => {

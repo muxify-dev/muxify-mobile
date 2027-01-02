@@ -52,6 +52,8 @@ import { keyNamingFor, renderPress, type KeyNaming } from './key-press';
 import { paneNumber, parseWindowLayout, type PaneRect } from './layout';
 import { selectionRows, type SelectionRow } from './selection-rows';
 import { TmuxError } from './tmux-error';
+import type { TmuxTransport } from './transport';
+import { openTmuxScreen, type TmuxScreen, type TmuxScreenEvents } from './tmux-screen';
 import { tmuxAtLeast } from './tmux-version';
 import type { SentVerb, SplitHow, VerbAnswer, VerbServer } from '@/outbox/verb-lane';
 
@@ -173,6 +175,11 @@ export interface Grid {
 export function sameGrid(a: Grid | null | undefined, b: Grid | null | undefined): boolean {
   if (!a || !b) return false;
   return a.cols === b.cols && a.rows === b.rows;
+}
+
+function landingOf(line = ''): Landing | null {
+  const [pane, modes] = line.split(' ');
+  return pane.startsWith('%') ? { paneId: pane, inMode: modes !== '0' } : null;
 }
 
 /**
@@ -437,11 +444,29 @@ export class TmuxClient {
     ]);
     // The mark is not the last reply, and a command of the binding can fail after it.
     const marked = replies.find((reply) => reply.ok && parsePaneMark(readLines(mark, reply)[0]) !== null);
-    const [pane = '', modes] = landed.ok ? (readLines(where, landed)[0] ?? '').split(' ') : [];
     return {
       result: deliveryOf(marked ? [marked] : replies, mark, true),
-      landing: pane.startsWith('%') ? { paneId: pane, inMode: modes !== '0' } : null,
+      landing: landed.ok ? landingOf(readLines(where, landed)[0]) : null,
     };
+  }
+
+  /** Opens a Temporary Client that runs `command`. This control Client types its keys. */
+  openScreen(transport: TmuxTransport, command: string, token: string, tmuxExecutablePath: string | undefined, events: TmuxScreenEvents): Promise<TmuxScreen> {
+    return openTmuxScreen({ transport, runner: this.runner, command, token, tmuxExecutablePath }, events);
+  }
+
+  /** Whether a mode of tmux, such as copy mode, covers the active Pane. */
+  async inMode(): Promise<boolean> {
+    const where = landingCommand();
+    return landingOf(readLines(where, await this.runner.run(where))[0])?.inMode ?? false;
+  }
+
+  /** Scrolls the mode of the active Pane, up for a positive number. A list moves its selection. */
+  async scrollMode(lines: number): Promise<void> {
+    const count = String(Math.abs(lines));
+    const up = lines > 0;
+    await this.runner.run(['if-shell', '-F', '#{||:#{==:#{pane_mode},copy-mode},#{==:#{pane_mode},view-mode}}',
+      `send-keys -X -N ${count} scroll-${up ? 'up' : 'down'}`, `send-keys -N ${count} ${up ? 'Up' : 'Down'}`]);
   }
 
   /** The Host's key tables, or null when its tmux is older than 3.4, where `send-keys` has no `-K`. */

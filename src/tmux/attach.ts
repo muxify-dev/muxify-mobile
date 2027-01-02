@@ -39,6 +39,7 @@ export interface SessionDestination {
 export interface AttachedTopic { id: TopicId; view: TopicView }
 
 import { createKeyReader, type Landing } from './key-bindings';
+import { createScreenKeeper, type OverlaySurface, type ScreenOverlay } from './screen-keeper';
 import { createClientSizing, type ClientSizing } from './client-sizing';
 import { shellQuote, type PaneColours, type PaneDirection } from './commands';
 import {
@@ -226,6 +227,8 @@ export interface AttachState {
    * closes it or the Connection ends. The same words again keep their time.
    */
   trouble: Trouble | null;
+  /** What a Temporary Client shows over the Panes, such as copy mode or a menu, or null. */
+  overlay: ScreenOverlay | null;
   /** Whether the active Pane should fill the Window on its own. */
   zoomed: boolean;
   /** The grid the Client is sized to; the slot of a Surface spanning the Window takes its rows from it. */
@@ -433,6 +436,8 @@ export interface Attach {
    * first one had.
    */
   surfaceForPane(paneId: string, surface: PaneSurface | null, grid?: Grid | null): void;
+  /** The Surface of the overlay with this id is as large as its terminal, or is gone. */
+  overlaySurface(id: number, surface: OverlaySurface | null): void;
   /** A Pane's Surface reported its grid. */
   paneGridReported(paneId: string, grid: Grid): void;
 
@@ -697,6 +702,7 @@ export function openAttach(options: AttachOptions): Attach {
     staysOnPane: false,
     makeAhead: false,
     rowInSight: null,
+    overlay: null,
     alternate: false,
     input: [],
   };
@@ -937,12 +943,39 @@ export function openAttach(options: AttachOptions): Attach {
   /** The Pane that a binding left active, until the Topology has it. `from` is the active Pane it had at that time. */
   let landed: { readonly paneId: string; readonly from: string | undefined } | null = null;
 
+  let keyTablesRead = false;
+  const keeper = createScreenKeeper({
+    clock,
+    say,
+    open: (command, events) => {
+      if (!client || !connection) return Promise.reject(new NoConnection());
+      return client.openScreen(connection.transport, command, Math.random().toString(36).slice(2, 10), host.tmuxExecutablePath, events);
+    },
+    inMode: async () => (client ? client.inMode() : null),
+    scrollMode: async (lines) => client?.scrollMode(lines),
+    show: (overlay) => change({ overlay }),
+    giveBack: (keys) => {
+      for (const key of keys) route(key, activePaneId() ?? '');
+    },
+    refuse: (text) => raiseTrouble(text, true),
+    chose: (session) => {
+      if (session === state.sessionName) return;
+      say(`a list of tmux went to ${session}; the phone follows`);
+      background(generation, () => attach.switchSession({ sessionName: session, topic: null }));
+    },
+  });
+
+  function followMode(): void {
+    if (keyTablesRead) void keeper.follow();
+  }
+
   /** Gives a key to tmux when the Host's key tables bind it, and to the program in the Pane when they do not. */
   function route(key: Key, paneId: string): void {
     if (following !== null) {
       following.push(key);
       return;
     }
+    if (keeper.type(key)) return;
     const lane = lanes.keys(paneId);
     if (!keyBindings || !client) return replay(lane, key);
     const reading = keyReader.read(key, paneId, clock.now());
@@ -953,7 +986,7 @@ export function openAttach(options: AttachOptions): Attach {
         // tmux does not say when a binding changes. The answer comes before a human types the next key.
         return readKeyTables();
       case 'screen':
-        return raiseTrouble('Muxify Mobile does not show the menus, lists and prompts of tmux yet.', true);
+        return keeper.start(reading.command);
       case 'binding':
         say(`a tmux binding runs in ${paneId}`);
         following = [];
@@ -965,9 +998,8 @@ export function openAttach(options: AttachOptions): Attach {
     boundAt = clock.now();
     const active = state.topology.activePane?.id;
     if (landing && landing.paneId !== active) landed = { paneId: landing.paneId, from: active };
-    if (landing?.inMode) {
-      raiseTrouble('A tmux mode, such as copy mode, covers this Pane. Muxify Mobile does not show it yet. Press q to leave it.', true);
-    }
+    // Before the keys that waited, which are for the mode.
+    if (landing?.inMode && !keeper.isOpen()) keeper.start('');
     releaseFollowing(landing?.paneId ?? paneId);
   }
 
@@ -983,8 +1015,12 @@ export function openAttach(options: AttachOptions): Attach {
     background(generation, async () => {
       const tables = await current.keyTables();
       if (current !== client) return;
-      if (tables) keyReader.load(tables);
-      else say('this tmux has no key tables for a control client: every key goes to the program');
+      if (tables) {
+        keyReader.load(tables);
+        // A mode can be there from before this Connection.
+        if (!keyTablesRead) void keeper.follow();
+        keyTablesRead = true;
+      } else say('this tmux has no key tables for a control client: every key goes to the program');
     });
   }
 
@@ -1094,7 +1130,7 @@ export function openAttach(options: AttachOptions): Attach {
         },
       },
       events,
-      { clock, log, scrollLog: options.scrollLog },
+      { clock, log, scrollLog: options.scrollLog, cover: keeper },
     );
     views.set(paneId, view);
     if (!client) detached = true;
@@ -1631,6 +1667,7 @@ export function openAttach(options: AttachOptions): Attach {
           onNotification: (event) => {
             if (stale(mine) || state.phase.kind === 'disconnected') return;
             if (event.kind === 'activity') return views.get(event.pane)?.activity();
+            if (event.kind === 'pane-mode-changed') followMode();
             if (event.kind === 'paused') return views.get(event.pane)?.resync();
             if (event.kind === 'session-changed') {
               const changed = currentSessionId === null
@@ -1754,17 +1791,20 @@ export function openAttach(options: AttachOptions): Attach {
         keepZoom(next);
         if (next.panes.some((pane) => !coloured.has(pane.id))) reportColours();
         const activeId = next.activePane?.id;
+        const moved = activeId !== state.topology.activePane?.id;
         change({
           topology: next,
-          ...(activeId !== state.topology.activePane?.id
+          ...(moved
             ? (paneFacts.get(activeId ?? '') ?? UNREAD_PANE)
             : {}),
         });
+        if (moved) followMode();
         holding({ kind: 'listed', panes: new Set(next.panes.map((pane) => pane.id)) });
         for (const pane of next.panes) madeButUnlisted.get(pane.id)?.();
         const size = windowGrid(next);
         if (!size) return;
         sizing.windowSized(size);
+        keeper.resized(size);
         // A Window that changed size has its Panes drawn for the old width,
         // and their output does not redraw all of it. Captures do.
         if (windowSize && !sameGrid(size, windowSize)) {
@@ -1918,6 +1958,8 @@ export function openAttach(options: AttachOptions): Attach {
     control = null;
     client = null;
     keyReader.forget();
+    keyTablesRead = false;
+    keeper.lost();
     landed = null;
     if (following) releaseFollowing(state.topology.activePane?.id ?? '');
     coloured = new Set();
@@ -2732,9 +2774,17 @@ export function openAttach(options: AttachOptions): Attach {
       reportColours();
     },
 
+    overlaySurface(id: number, surface: OverlaySurface | null): void {
+      keeper.surface(id, surface);
+    },
+
     keyBindingsChanged(on: boolean): void {
       if (keyBindings === on) return;
       keyBindings = on;
+      if (!on) {
+        keyTablesRead = false;
+        keeper.lost();
+      }
       keyReader.forget();
       readKeyTables();
     },

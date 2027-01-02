@@ -59,6 +59,7 @@ const state = (over: Partial<AttachState> = {}): AttachState => ({
   makeAhead: false,
   staysOnPane: false,
   rowInSight: 12,
+  overlay: null,
   alternate: false,
   input: [],
   ...over,

@@ -1,20 +1,23 @@
 #!/bin/bash
 # e2e: seam:key-bindings
-# e2e proves: `src/tmux/key-bindings.ts` `modules/pane-core/ios/BindingStream.swift` `modules/pane-core/ios/PaneCoreModule.swift` `src/settings/settings.ts`
+# e2e proves: `src/tmux/key-bindings.ts` `src/tmux/tmux-screen.ts` `src/tmux/screen-keeper.ts` `src/tmux/cursor-row.ts` `src/tmux/ssh-transport.ts` `modules/pane-core/ios/BindingStream.swift` `modules/pane-core/ios/PaneCoreModule.swift` `src/settings/settings.ts`
 #
 # The toggle "tmux key bindings": the keys that the Host's tmux binds run
-# their tmux command (ADR 0116).
+# their tmux command (ADR 0116), and a Temporary Client shows what tmux draws
+# for them (ADR 0117).
 #
 # What this proves, against the sandbox's Session 0, with the software keyboard:
 #
 #   1  with the toggle off, ctrl b and c go to the program and make no Window
 #   2  with the toggle on, set in Settings, they make a Window, and a key
 #      typed next goes to its Pane and not to the old one
-#   3  a binding that starts copy mode says that the app does not show it, and
-#      q goes back to the program
+#   3  a binding that starts copy mode shows it over the Pane, and q goes back
+#      to the program, which gets the next key
+#   4  a prompt and a list show too, get the keys, and go
 #
-# e2e/control-mode.test.ts proves the other bindings, and a break of the link.
-# The Surface renders with Metal, so each check reads tmux on the Host.
+# e2e/control-mode.test.ts proves the text of each screen, the other bindings and
+# a break of the link. The Surface renders with Metal, so the checks read tmux on
+# the Host, and the view of the Temporary Client in the accessibility tree.
 #
 # Requires a booted simulator with a software keyboard.
 #   MUXIFY_E2E_DEVICE=<simulator UDID> bash e2e/key-bindings.sh
@@ -38,6 +41,9 @@ active_pane() { tmux display-message -p -t "$SESSION:" '#{pane_id}'; }
 windows() { tmux list-windows -t "$SESSION:" | wc -l | tr -d ' '; }
 pane_has() { tmux capture-pane -p -t "$1" | grep -qF -- "$2"; }
 pane_mode_is() { [ "$(tmux display-message -p -t "$1" '#{pane_mode}')" = "$2" ]; }
+overlay_shown() { agent-device wait 'id="tmux-overlay"' 8000 "${device[@]}" >/dev/null 2>&1; }
+overlay_gone() { agent-device wait absent 'id="tmux-overlay"' 8000 "${device[@]}" >/dev/null 2>&1; }
+answered() { [ "$(tmux show-options -gqv @answer)" = v ]; }
 new_pane_active() { [ "$(active_pane)" != "$OLD" ]; }
 
 # The frame of a button or key, as `x y width height`, or nothing when it is not on screen.
@@ -69,17 +75,23 @@ raise_keyboard() {
 # The prefix of tmux: the ctrl key of the Key Row, then b.
 press_prefix() { press_at Control; press_at b; }
 
+# A scroll that comes while the app is busy moves nothing, so this is for a loop.
+toggle_in_sight() {
+  agent-device scroll down 0.5 --until 'role=switch label="tmux key bindings" hittable=true' --max-passes 8 --settle "${device[@]}" >/dev/null 2>&1
+}
 # The app's settings file says that the toggle is on.
 toggle_on() {
   python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("tmuxKeyBindings") is not True)' \
     "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json"
 }
 
-echo "1/3  with the toggle off, the prefix goes to the program"
+echo "1/4  with the toggle off, the prefix goes to the program"
 # cat -v shows a control key as text.
 tmux respawn-pane -k -t "$SESSION:" 'cat -v'
 tmux set-option -g default-command 'cat -v'
 tmux bind-key m copy-mode
+tmux bind-key p command-prompt -p NAME "set-option -g @answer '%%'"
+tmux bind-key l choose-tree -Zs
 OLD=$(active_pane)
 BEFORE=$(windows)
 attach_session "$SESSION" "${device[@]}"
@@ -89,10 +101,10 @@ press_at c
 wait_until 10 "the keys in the program" pane_has "$OLD" '^Bc' || fail "the program did not get the prefix: $(tmux capture-pane -p -t "$OLD" | grep -v '^$')"
 [ "$(windows)" = "$BEFORE" ] || fail "the toggle is off, and tmux made a Window"
 
-echo "2/3  with the toggle on, the prefix and c make a Window that gets the next key"
+echo "2/4  with the toggle on, the prefix and c make a Window that gets the next key"
 host_screen_open "${device[@]}"
 agent-device press 'role=button label="Settings"' "${device[@]}" >/dev/null 2>&1
-agent-device scroll down 0.5 --until 'role=switch label="tmux key bindings" hittable=true' --max-passes 8 --settle "${device[@]}" >/dev/null 2>&1
+wait_until 30 "the toggle in sight" toggle_in_sight || fail "no toggle of tmux key bindings in sight"
 # The row's own switch covers the words too, and a press on them changes nothing: the knob is at its right end.
 KNOB=$(agent-device snapshot --json 2>/dev/null | python3 -c '
 import json, sys
@@ -110,16 +122,33 @@ NEW=$(active_pane)
 wait_until 10 "the next key in the new Pane" pane_has "$NEW" w || fail "the key after the binding did not reach the new Pane"
 pane_has "$OLD" w && fail "the key after the binding went to the old Pane"
 
-echo "3/3  copy mode says that it does not show, and q leaves it"
+echo "3/4  copy mode shows over the Pane, and q leaves it"
 raise_keyboard
 press_prefix
 press_at m
 wait_until 10 "copy mode" pane_mode_is "$NEW" copy-mode || fail "the binding did not start copy mode"
-agent-device wait text "A tmux mode" 8000 "${device[@]}" >/dev/null 2>&1 || fail "the app does not say that copy mode covers the Pane"
+overlay_shown || fail "the app does not show copy mode"
 press_at q
 wait_until 10 "the program again" pane_mode_is "$NEW" '' || fail "q did not leave copy mode"
+overlay_gone || fail "the app still shows copy mode after q"
 press_at z
 wait_until 10 "a key in the program" pane_has "$NEW" z || fail "the program did not get the key after copy mode"
+
+echo "4/4  a prompt and a list show, get the keys and go"
+press_prefix
+press_at p
+overlay_shown || fail "the app does not show the prompt"
+press_at v
+press_at return
+wait_until 10 "the answer in tmux" answered || fail "the prompt did not get its keys"
+overlay_gone || fail "the app still shows the prompt"
+press_prefix
+press_at l
+overlay_shown || fail "the app does not show the list"
+press_at q
+overlay_gone || fail "the app still shows the list"
+press_at x
+wait_until 10 "a key in the program" pane_has "$NEW" x || fail "the program did not get the key after the list"
 
 agent-device close >/dev/null 2>&1
 echo "PASS"

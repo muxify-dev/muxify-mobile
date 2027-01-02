@@ -53,5 +53,15 @@ export function sshTmuxTransport(connection: SshConnection): TmuxTransport {
         close: () => shell.close(),
       };
     },
+
+    async openTerminal(command, { cols, rows }, events) {
+      const shell = await connection.openShell({ term: 'xterm-256color', cols, rows, command }, events);
+      return {
+        write: (bytes) => shell.write(bytes),
+        isOpen: () => connection.isConnected && shell.isOpen,
+        resize: (size) => shell.resize(size.cols, size.rows),
+        close: () => shell.close(),
+      };
+    },
   };
 }

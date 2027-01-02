@@ -275,6 +275,7 @@ function fakeHost(server?: ReturnType<typeof fakeServer>, sessions = fakeSession
 
   const transport: TmuxTransport = {
     exec: () => Promise.reject(new Error('the Control Connection does not exec')),
+    openTerminal: () => Promise.reject(new Error('not in this test')),
     openControl(command, channelEvents): Promise<ControlChannel> {
       attachCommand = command;
       events = channelEvents;

@@ -24,7 +24,7 @@ export type KeyReading =
   /** The keys of one whole sequence, for tmux to look up in its tables. */
   | { readonly kind: 'binding'; readonly keys: readonly string[] }
   /** A binding that opens a menu, a list or a prompt, which only a Client with a terminal gets. */
-  | { readonly kind: 'screen' };
+  | { readonly kind: 'screen'; readonly command: string };
 
 const PLAIN: KeyReading = { kind: 'plain' };
 
@@ -66,7 +66,31 @@ function characterKey(character: string): string | null {
   return character === '\ufffd' ? null : character;
 }
 
-function nameOf(key: Key): string | null {
+/** The keys of typed text, one for each character: a swiped word is no key. */
+export function splitKeys(key: Key): Key[] {
+  if (key.kind !== 'text' || nameOfKey(key) !== null) return [key];
+  return Array.from(new TextDecoder().decode(Uint8Array.from(key.bytes)), (character) => (
+    { kind: 'text', bytes: Array.from(new TextEncoder().encode(character)), gesture: false }));
+}
+
+const KEY_BYTES: Record<string, string> = {
+  Enter: '\r', Tab: '\t', BTab: '\x1b[Z', BSpace: '\x7f', Escape: '\x1b', Space: ' ',
+  Up: '\x1b[A', Down: '\x1b[B', Right: '\x1b[C', Left: '\x1b[D', Home: '\x1b[H', End: '\x1b[F',
+  PPage: '\x1b[5~', NPage: '\x1b[6~', IC: '\x1b[2~', DC: '\x1b[3~',
+};
+
+/** What a terminal sends for the key, or null for one that only tmux can send. */
+export function bytesOfKey(key: Key): Uint8Array | null {
+  if (key.kind === 'text') return Uint8Array.from(key.bytes);
+  const name = nameOfKey(key);
+  if (name === null) return null;
+  const [, alt, rest] = /^(M-)?(.*)$/s.exec(name) ?? [];
+  const control = /^C-([a-z])$/.exec(rest);
+  const bytes = control ? String.fromCharCode(control[1].charCodeAt(0) - 0x60) : KEY_BYTES[rest] ?? (Array.from(rest).length === 1 ? rest : null);
+  return bytes === null ? null : new TextEncoder().encode(`${alt ? '\x1b' : ''}${bytes}`);
+}
+
+export function nameOfKey(key: Key): string | null {
   switch (key.kind) {
     case 'text':
       return key.gesture ? null : keyNameOf(Uint8Array.from(key.bytes));
@@ -94,7 +118,7 @@ export function createKeyReader() {
     },
     read(key: Key, paneId: string, now: number): KeyReading {
       if (!loaded) return PLAIN;
-      const name = nameOf(key);
+      const name = nameOfKey(key);
       if (name === null) {
         // Text and a paste end a sequence, so they never become a command.
         forget();

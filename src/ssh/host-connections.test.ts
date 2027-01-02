@@ -128,6 +128,7 @@ function setup(options: {
           }
           return Promise.resolve(OK);
         },
+        openTerminal: () => Promise.reject(new Error('not in this test')),
         openControl: () => Promise.reject(new Error('not in these tests')),
       };
       const openChannel: Dialed['openChannel'] = (command, events) => {
