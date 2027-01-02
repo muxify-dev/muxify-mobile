@@ -17,8 +17,8 @@ Suites: `slow-topic` `window-pick` `ls-round-trip` `header` `selection` `open-li
 - `key-bindings` turns on the toggle of tmux key bindings in Settings, makes a Window with the prefix and c, shows copy mode, a list and a prompt over the Pane, and gives the next key to the program (`key-bindings`).
 - `split-deadline` checks the place, words, colour and loading animation of the Placeholder before and after the 30 s limit and when tmux refuses.
 - `slow-link` holds each chunk of the link, and proves that a Split or New Window shows its Placeholder Pane or Window in the frame of the tap and in the place of the new Pane, with Zoom on and off, shows the keys typed meanwhile dimmed, and drops both when tmux answers (`slow-link`).
-- `direct-terminal` opens a Pane from a link, past the iOS alert (`direct-terminal`).
-- A link that names the machine and the Session (`muxify://select?host=desktop&session=work%2Fapi`, or `topic=<id>` in place of the Session) is proved in Jest (`src/navigation/select-link-journey.test.tsx`).
+- `direct-terminal` opens a Pane from a link, past the iOS alert, then opens a Session from a link in a page and goes Back to that page (`direct-terminal`).
+- A link that names the machine and the Session (`muxify://select?host=desktop&session=work%2Fapi`, or `topic=<id>` in place of the Session) is proved in Jest (`src/navigation/select-link-journey.test.tsx`). So is Back from it: to the screen that the user was on, with its name beside the chevron (`src/navigation/link-stack.test.ts`, `src/navigation/return-to-journey.test.tsx`).
 - `regressions` keeps every fixed bug fixed (`regressions`).
 - `attach` drives the Attach against a real tmux, with no simulator (`jest:control-mode`).
 

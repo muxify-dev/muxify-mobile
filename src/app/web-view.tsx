@@ -37,6 +37,7 @@ import { useTitleSheet } from '@/hooks/use-title-sheet';
 import { describeError } from '@/lib/describe-error';
 import { NO_GRIP_ACTIONS, type GripActionRuns } from '@/lib/grip-actions';
 import { deviceHostStore } from '@/storage/device-store';
+import { useBackName } from '@/navigation/use-back-name';
 import { useSettings } from '@/settings/settings-context';
 import { placeOwner, type PlaceOwner, type PlaceTab } from '@/storage/records';
 import type { Attach } from '@/tmux/attach';
@@ -101,6 +102,7 @@ export default function WebViewScreen() {
   const params = useLocalSearchParams<{ url: string; window: string; tab?: string; title?: string; page?: string; scrollY?: string } & RouteSession>();
   const router = useRouter();
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  useBackName();
   const focused = useIsFocused();
   const { appearance, palette, settings } = useSettings();
   const attach = useCurrentAttach();

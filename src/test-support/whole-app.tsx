@@ -638,6 +638,11 @@ export async function mountApp(options: MountOptions = {}) {
       /** The words in the field while it is empty, or null when the top screen has no Go to field. */
       placeholder: () => (nodesIn(topScreen(), (node) => String(node.type) === 'RNSSearchBar')[0]?.props.placeholder as string | undefined) ?? null,
     },
+    /** The words beside the chevron of the top screen's bar, or null when the chevron stands alone. */
+    backTitle: (): string | null => {
+      const bar = nodesIn(topScreen(), (node) => String(node.type) === 'RNSScreenStackHeaderConfig')[0];
+      return !bar || bar.props.backTitleVisible === false ? null : bar.props.backTitle as string;
+    },
     /** Goes back one screen, as the header's back button or the edge swipe does. */
     back: async () => {
       await act(async () => router.back());

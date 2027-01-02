@@ -338,9 +338,11 @@ top left. Edit Host and the Title Sheet's lists are in Settings. See ADR 0024.
 
 The fixed navigation order is Home, then the Terminal Screen. Home is the
 root: no drag right goes back from it. Back from the Terminal Screen, the Web
-View or a thread goes to Home. Disconnect, Go Home and the Grip action Home go
+View or a thread goes to Home. Only Back from a Session that a link opened goes
+to the screen that the link came over, and the bar names that screen beside the
+chevron (ADR 0118). Disconnect, Go Home and the Grip action Home go
 back to Home and scroll to the first card of that Host in the Board view, or to the first Session of that Host in the Sessions view (ADR 0082, ADR 0085).
-Native Back has a chevron only and moves up one level without ending the Attach.
+Every other native Back has a chevron only and moves up one level without ending the Attach.
 Cold reconnect and direct Terminal entry construct the same parent screens.
 Adding, editing, deleting, and ordering Hosts is in Settings.
 _Avoid_: Host Screen (the old screen of one Host, ADR 0078), Sessions screen,

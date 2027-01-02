@@ -245,6 +245,8 @@ function AppStack() {
         />
         {/* A link to a Session, until the Terminal Screen takes its place. */}
         <Stack.Screen name="select" options={{ title: 'Session' }} />
+        {/* The place that a link took the user from, until Back shows it again. */}
+        <Stack.Screen name="return-to" options={{ title: 'Session' }} />
         {/* A sub-agent's chat, pushed from its thread row. Its title is the Pane's, which the screen sets. */}
         <Stack.Screen name="chat-thread" options={{ headerShown: true, headerBackVisible: true, title: '' }} />
       </Stack>
