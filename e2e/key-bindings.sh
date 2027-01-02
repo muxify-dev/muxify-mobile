@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: seam:key-bindings
-# e2e proves: `src/tmux/key-bindings.ts` `src/tmux/tmux-screen.ts` `src/tmux/screen-keeper.ts` `src/tmux/cursor-row.ts` `src/tmux/ssh-transport.ts` `modules/pane-core/ios/BindingStream.swift` `modules/pane-core/ios/PaneCoreModule.swift` `src/settings/settings.ts`
+# e2e proves: `src/tmux/key-bindings.ts` `src/tmux/tmux-screen.ts` `src/tmux/screen-keeper.ts` `src/tmux/cursor-row.ts` `src/tmux/ssh-transport.ts` `src/tmux/copied-text.ts` `modules/pane-core/ios/BindingStream.swift` `modules/pane-core/ios/PaneCoreModule.swift` `src/settings/settings.ts`
 #
 # The toggle "tmux key bindings": the keys that the Host's tmux binds run
 # their tmux command (ADR 0116), and a Temporary Client shows what tmux draws
@@ -14,6 +14,7 @@
 #   3  a binding that starts copy mode shows it over the Pane, and q goes back
 #      to the program, which gets the next key
 #   4  a prompt and a list show too, get the keys, and go
+#   5  the text that a key of copy mode copies is on the clipboard of the device
 #
 # e2e/control-mode.test.ts proves the text of each screen, the other bindings and
 # a break of the link. The Surface renders with Metal, so the checks read tmux on
@@ -44,6 +45,7 @@ pane_mode_is() { [ "$(tmux display-message -p -t "$1" '#{pane_mode}')" = "$2" ];
 overlay_shown() { agent-device wait 'id="tmux-overlay"' 8000 "${device[@]}" >/dev/null 2>&1; }
 overlay_gone() { agent-device wait absent 'id="tmux-overlay"' 8000 "${device[@]}" >/dev/null 2>&1; }
 answered() { [ "$(tmux show-options -gqv @answer)" = v ]; }
+copied() { [ "$(xcrun simctl pbpaste "$DEVICE")" = "$1" ]; }
 new_pane_active() { [ "$(active_pane)" != "$OLD" ]; }
 
 # The frame of a button or key, as `x y width height`, or nothing when it is not on screen.
@@ -85,11 +87,14 @@ toggle_on() {
     "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/muxify-settings.json"
 }
 
-echo "1/4  with the toggle off, the prefix goes to the program"
+echo "1/5  with the toggle off, the prefix goes to the program"
 # cat -v shows a control key as text.
 tmux respawn-pane -k -t "$SESSION:" 'cat -v'
 tmux set-option -g default-command 'cat -v'
 tmux bind-key m copy-mode
+tmux set-option -gw mode-keys vi
+tmux bind-key -T copy-mode-vi v send-keys -X begin-selection
+tmux bind-key -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "cat >/dev/null"
 tmux bind-key p command-prompt -p NAME "set-option -g @answer '%%'"
 tmux bind-key l choose-tree -Zs
 OLD=$(active_pane)
@@ -101,7 +106,7 @@ press_at c
 wait_until 10 "the keys in the program" pane_has "$OLD" '^Bc' || fail "the program did not get the prefix: $(tmux capture-pane -p -t "$OLD" | grep -v '^$')"
 [ "$(windows)" = "$BEFORE" ] || fail "the toggle is off, and tmux made a Window"
 
-echo "2/4  with the toggle on, the prefix and c make a Window that gets the next key"
+echo "2/5  with the toggle on, the prefix and c make a Window that gets the next key"
 host_screen_open "${device[@]}"
 agent-device press 'role=button label="Settings"' "${device[@]}" >/dev/null 2>&1
 wait_until 30 "the toggle in sight" toggle_in_sight || fail "no toggle of tmux key bindings in sight"
@@ -122,7 +127,7 @@ NEW=$(active_pane)
 wait_until 10 "the next key in the new Pane" pane_has "$NEW" w || fail "the key after the binding did not reach the new Pane"
 pane_has "$OLD" w && fail "the key after the binding went to the old Pane"
 
-echo "3/4  copy mode shows over the Pane, and q leaves it"
+echo "3/5  copy mode shows over the Pane, and q leaves it"
 raise_keyboard
 press_prefix
 press_at m
@@ -134,7 +139,7 @@ overlay_gone || fail "the app still shows copy mode after q"
 press_at z
 wait_until 10 "a key in the program" pane_has "$NEW" z || fail "the program did not get the key after copy mode"
 
-echo "4/4  a prompt and a list show, get the keys and go"
+echo "4/5  a prompt and a list show, get the keys and go"
 press_prefix
 press_at p
 overlay_shown || fail "the app does not show the prompt"
@@ -149,6 +154,17 @@ press_at q
 overlay_gone || fail "the app still shows the list"
 press_at x
 wait_until 10 "a key in the program" pane_has "$NEW" x || fail "the program did not get the key after the list"
+
+echo "5/5  y in copy mode copies to the clipboard of the device"
+pane_has "$NEW" wzx || fail "the Pane does not show the keys of the steps before"
+printf old | xcrun simctl pbcopy "$DEVICE"
+press_prefix
+press_at m
+overlay_shown || fail "the app does not show copy mode"
+# From the cursor after "wzx": h is on x, and v h selects "zx".
+for key in h v h y; do press_at "$key"; done
+overlay_gone || fail "the app still shows copy mode after y"
+wait_until 10 "the text on the clipboard" copied zx || fail "the clipboard has '$(xcrun simctl pbpaste "$DEVICE")', not 'zx'"
 
 agent-device close >/dev/null 2>&1
 echo "PASS"

@@ -32,6 +32,14 @@ Panes and ends it when the screen is gone.
 - **A menu or a prompt** gets its keys with `send-keys -K -c`, one at a time.
   The answer says when no screen took the key, and it then goes to the program.
 
+### What a mode copies
+
+tmux sends the copied text to the terminal of a Client (OSC 52), unless the
+Host has `set-clipboard off`. The app reads it from the output of the Temporary
+Client and puts it on the clipboard of the device. It reads none from the
+Panes: a program there would otherwise write to the clipboard with no key
+from the user.
+
 After a break the phone asks tmux again, and shows a mode that is still there.
 Keys for a screen are never sent again.
 

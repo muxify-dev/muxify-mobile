@@ -899,6 +899,16 @@ export default function TerminalScreen() {
     [attach, windowArea],
   );
 
+  useEffect(() => attach?.onCopied((text) => {
+    Clipboard.setStringAsync(text).then(() => {
+      say(`text copied in tmux: ${text.length} characters`);
+      raise.tell('Copied');
+    }, (error: unknown) => {
+      say(`text not copied: ${describeError(error)}`);
+      raise.tell('Could not copy the text');
+    });
+  }), [attach, raise]);
+
   /** The active Pane's text onto the clipboard, with a word on how much. */
   const copyPaneText = useCallback(() => {
     if (!attach) return;

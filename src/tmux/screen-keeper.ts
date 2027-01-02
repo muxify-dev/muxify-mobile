@@ -47,7 +47,7 @@ interface Current {
  * Holds the one Temporary Client of an Attach: it opens one for a binding that draws a tmux screen, or for a mode
  * that something else started, types the keys into it, and ends it when its screen is gone.
  */
-export function createScreenKeeper({ clock, say, open, inMode, scrollMode, show, giveBack, refuse, chose }: {
+export function createScreenKeeper({ clock, say, open, inMode, scrollMode, show, giveBack, refuse, chose, copied }: {
   clock: Clock;
   say: (text: string) => void;
   open: (command: string, events: TmuxScreenEvents) => Promise<TmuxScreen>;
@@ -61,6 +61,8 @@ export function createScreenKeeper({ clock, say, open, inMode, scrollMode, show,
   refuse: (text: string) => void;
   /** The Session that the Client was in when its mode ended. */
   chose: (session: string) => void;
+  /** Text that tmux put on the clipboard. It can come after the mode ended. */
+  copied: (text: string) => void;
 }) {
   let current: Current | null = null;
   let opened = 0;
@@ -98,6 +100,7 @@ export function createScreenKeeper({ clock, say, open, inMode, scrollMode, show,
         me.unwritten.push(bytes);
         flush(me);
       },
+      onCopied: copied,
       onClosed: () => {
         if (current !== me) return;
         me.over = true;

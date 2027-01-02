@@ -63,6 +63,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     composer: createComposer(() => { throw new Error('no composer destination here'); }),
     state,
     subscribe: () => () => {},
+    onCopied: () => () => {},
     switchSession: async (next) => {
       // As the real one: with no Connection, only the Session it was on is taken, and it stays disconnected.
       if (phase.kind === 'disconnected' && next.sessionName !== destination.sessionName) throw new Error('not connected');

@@ -36,6 +36,7 @@ function phone() {
     giveBack: (keys) => void back.push(...keys),
     refuse: (words) => void refused.push(words),
     chose: () => {},
+    copied: () => {},
   });
   return {
     keeper, screen, pressed, written, back, refused, scrolled,

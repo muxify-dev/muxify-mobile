@@ -67,12 +67,29 @@ function tmux(args: string[]): string {
     const socket = tmux(['display-message', '-p', '#{socket_path}']).trim();
     if (!socket.startsWith(`${realpathSync(folder)}/`)) throw new Error('not the test server');
   }
+  const ending = args[0] === 'kill-server' ? Number(tmux(['display-message', '-p', '#{pid}'])) : null;
   // stderr piped rather than inherited: killing a server that is not there is
   // the normal case, and its complaint is not this check's output.
-  return execFileSync('tmux', ['-L', SOCKET, ...args], {
+  // No config: the hooks of a person's own can end tmux 3.8a, and every test after that with it.
+  const output = execFileSync('tmux', ['-L', SOCKET, '-f', '/dev/null', ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  if (ending !== null) waitForExit(ending);
+  return output;
+}
+
+/** A server that waits for a slow Client to leave still has its socket, and refuses the next command. */
+function waitForExit(pid: number): void {
+  const until = Date.now() + 5_000;
+  while (Date.now() < until) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
 }
 
 const host = (over: Partial<Host> = {}): Host => ({
@@ -1398,7 +1415,7 @@ describe('tmux key bindings, against a real tmux', () => {
 
   beforeEach(() => {
     // tmux's own bindings, not those of this machine's user.
-    tmux(['-f', '/dev/null', 'new-session', '-d', '-s', KEYS, '-x', '40', '-y', '20', 'cat -v']);
+    tmux(['new-session', '-d', '-s', KEYS, '-x', '40', '-y', '20', 'cat -v']);
     tmux(['set-option', '-g', 'default-command', 'cat -v']);
     // tmux takes vi keys from the EDITOR of this machine.
     tmux(['set-option', '-g', 'status-keys', 'emacs']);
@@ -1551,6 +1568,22 @@ describe('tmux key bindings, against a real tmux', () => {
     for (const key of '?needle') type(key);
     type('\r');
     await until('the match', () => tmux(['display-message', '-p', '-t', shown, '#{search_present} #{copy_cursor_line}']).startsWith('1 needle'));
+  }, 20000);
+
+  it('gives the phone the text that a key of copy mode copies', async () => {
+    tmux(['respawn-pane', '-k', '-t', KEYS, 'printf "h\\303\\251llo world\\n"; cat']);
+    tmux(['set-option', '-gw', 'mode-keys', 'vi']);
+    tmux(['bind-key', '-T', 'copy-mode-vi', 'y', 'send-keys', '-X', 'copy-pipe-and-cancel', 'cat > /dev/null']);
+    const { attach, type, press, shows, gone } = await screenKeyboard();
+    const copied: string[] = [];
+    attach.onCopied((text) => void copied.push(text));
+    press();
+    type('[');
+    await shows('world');
+    for (const key of 'kVy') type(key);
+    await until('the text', () => copied.length > 0);
+    expect(copied).toEqual(['héllo world\n']);
+    await gone();
   }, 20000);
 
   it('follows a list to another Session', async () => {

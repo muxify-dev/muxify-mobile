@@ -298,6 +298,8 @@ export interface Attach {
   state(): AttachState;
   /** Called on every change, and once with the current state on subscribing. */
   subscribe(listener: (state: AttachState) => void): () => void;
+  /** Text that a tmux screen on the phone copied, for the clipboard. */
+  onCopied(listener: (text: string) => void): () => void;
 
   // The verbs the Options menu, the Key Row and the sheets need. Each
   // re-applies the Zoom preference and refreshes the Topology itself.
@@ -672,6 +674,7 @@ export function openAttach(options: AttachOptions): Attach {
   const unheard = new Set<string>();
 
   const listeners = new Set<(state: AttachState) => void>();
+  const copyListeners = new Set<(text: string) => void>();
   let state: AttachState = {
     phase: { kind: 'connecting' },
     typing: { kind: 'waiting', for: 'connecting' },
@@ -962,6 +965,9 @@ export function openAttach(options: AttachOptions): Attach {
       if (session === state.sessionName) return;
       say(`a list of tmux went to ${session}; the phone follows`);
       background(generation, () => attach.switchSession({ sessionName: session, topic: null }));
+    },
+    copied: (text) => {
+      for (const listener of copyListeners) listener(text);
     },
   });
 
@@ -2316,6 +2322,11 @@ export function openAttach(options: AttachOptions): Attach {
 
     state: () => state,
 
+    onCopied(listener: (text: string) => void): () => void {
+      copyListeners.add(listener);
+      return () => void copyListeners.delete(listener);
+    },
+
     subscribe(listener: (next: AttachState) => void): () => void {
       listeners.add(listener);
       listener(state);
@@ -2803,6 +2814,7 @@ export function openAttach(options: AttachOptions): Attach {
       sizing.dispose();
       onScreen.clear();
       listeners.clear();
+      copyListeners.clear();
       state = { ...state, heldPick: null, pickFailure: null, phase: { kind: 'closed' }, typing: { kind: 'stopped', reason: null } };
       // Awaited, so that "this Session is gone" is true by the time this
       // resolves. The holder opens the next one on the strength of it.
