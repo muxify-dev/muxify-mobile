@@ -1,5 +1,6 @@
 import { renderExecCommand, type TmuxArgv } from './commands';
 import type { CommandRunner } from './control-connection';
+import { createCopiedText } from './copied-text';
 import type { Grid } from './tmux-client';
 import type { TerminalChannel, TmuxTransport } from './transport';
 
@@ -28,6 +29,8 @@ export interface TmuxScreenEvents {
   /** Before the Client attaches, so that a Surface can be ready for it. */
   onSize(size: ScreenSize): void;
   onOutput(bytes: Uint8Array): void;
+  /** A key of copy mode, or a command, put text on the clipboard. */
+  onCopied(text: string): void;
   /** The Client is gone: its screen closed, or the link broke. Not said after `close`. */
   onClosed(): void;
 }
@@ -126,6 +129,7 @@ export async function openTmuxScreen({ transport, runner, command, token, tmuxEx
     await runner.run(['set-option', '-su', option]).catch(() => {});
   };
 
+  const copied = createCopiedText(events.onCopied);
   const channel: TerminalChannel = await transport.openTerminal(
     screenAttachCommand(size.windowId, command, option, tmuxExecutablePath), { cols: size.cols, rows: size.rows + size.statusRows }, {
       onData: (data) => {
@@ -133,6 +137,7 @@ export async function openTmuxScreen({ transport, runner, command, token, tmuxEx
         // The first output comes after the attach, so the Client has said its name or is about to.
         void askName();
         const bytes = new Uint8Array(data);
+        copied.read(bytes);
         const end = indexOf(bytes, LEAVES);
         leaving = end >= 0;
         const shown = leaving ? bytes.subarray(0, end) : bytes;

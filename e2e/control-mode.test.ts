@@ -1553,6 +1553,22 @@ describe('tmux key bindings, against a real tmux', () => {
     await until('the match', () => tmux(['display-message', '-p', '-t', shown, '#{search_present} #{copy_cursor_line}']).startsWith('1 needle'));
   }, 20000);
 
+  it('gives the phone the text that a key of copy mode copies', async () => {
+    tmux(['respawn-pane', '-k', '-t', KEYS, 'printf "h\\303\\251llo world\\n"; cat']);
+    tmux(['set-option', '-gw', 'mode-keys', 'vi']);
+    tmux(['bind-key', '-T', 'copy-mode-vi', 'y', 'send-keys', '-X', 'copy-pipe-and-cancel', 'cat > /dev/null']);
+    const { attach, type, press, shows, gone } = await screenKeyboard();
+    const copied: string[] = [];
+    attach.onCopied((text) => void copied.push(text));
+    press();
+    type('[');
+    await shows('world');
+    for (const key of 'kVy') type(key);
+    await until('the text', () => copied.length > 0);
+    expect(copied).toEqual(['héllo world\n']);
+    await gone();
+  }, 20000);
+
   it('follows a list to another Session', async () => {
     tmux(['new-session', '-d', '-s', 'aaa', '-x', '40', '-y', '20', 'cat']);
     const { attach, type, press, shows } = await screenKeyboard();
