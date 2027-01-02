@@ -1,9 +1,8 @@
 import CTinyASR
 import Foundation
 
-/// Tells which language is spoken, from the audio alone. TinyASR recognizes in
-/// one language that it has to be given, and this is where that answer comes
-/// from when nobody chose one.
+/// Tells how likely each language is, from the audio alone. An accent misleads
+/// it, so `Dictation` also looks at the words.
 public final class SpokenLanguageDetector: @unchecked Sendable {
     private let handle: OpaquePointer
 
@@ -36,34 +35,23 @@ public final class SpokenLanguageDetector: @unchecked Sendable {
         return Double(max(0, count)) / Double(TinyASRModel.sampleRate)
     }
 
-    /// The likeliest of `candidates`. Listens to the first 30 seconds of speech,
-    /// and to all of the audio when it holds too little speech to count as any,
-    /// so one short word still gets an answer. Nil only when the detector knows
-    /// none of the candidates.
-    public func language(in samples: [Float], among candidates: [String]) -> String? {
-        detected(in: samples, among: candidates) ?? likeliest(in: samples, among: candidates)
-    }
-
-    private func detected(in samples: [Float], among candidates: [String]) -> String? {
-        var code = [CChar](repeating: 0, count: 32)
-        let found = tinylid_detect(
-            handle, samples, samples.count, candidates.joined(separator: ","), &code, code.count, nil
-        )
-        return found == 1 ? String(cString: code) : nil
-    }
-
-    private func likeliest(in samples: [Float], among candidates: [String]) -> String? {
+    /// How likely each of `candidates` is, together 1. Listens to the first 30 seconds of speech, and to all of the
+    /// audio when it holds too little speech to count as any, so one short word still gets an answer.
+    func shares(in samples: [Float], among candidates: [String]) -> [String: Double] {
+        var speech = [Float](repeating: 0, count: samples.count)
+        let count = Int(tinylid_speech(handle, samples, samples.count, &speech))
+        let heard = count > 0 ? Array(speech.prefix(count)) : samples
         var probabilities = [Float](repeating: 0, count: Int(tinylid_num_languages(handle)))
         // Padded to 30 seconds, which is how the detector was trained.
         let isPadded: Int32 = 1
-        tinylid_predict(
-            handle, samples, samples.count, UInt32(TinyASRModel.sampleRate), isPadded, &probabilities
-        )
-        return probabilities.enumerated()
-            .compactMap { index, probability in
-                tinylid_language(handle, UInt32(index)).map { (code: String(cString: $0), probability: probability) }
-            }
-            .filter { candidates.contains($0.code) }
-            .max { $0.probability < $1.probability }?.code
+        tinylid_predict(handle, heard, heard.count, UInt32(TinyASRModel.sampleRate), isPadded, &probabilities)
+        var shares: [String: Double] = [:]
+        for (index, probability) in probabilities.enumerated() {
+            guard let code = tinylid_language(handle, UInt32(index)).map({ String(cString: $0) }), candidates.contains(code)
+            else { continue }
+            shares[code] = Double(probability)
+        }
+        let total = shares.values.reduce(0, +)
+        return total > 0 ? shares.mapValues { $0 / total } : shares
     }
 }

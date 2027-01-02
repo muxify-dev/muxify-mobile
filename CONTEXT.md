@@ -1430,8 +1430,8 @@ Russian, English or Spanish. A tap on the microphone starts it, and ✓ in
 the same place ends it. ✕ at the left end of the field throws the recording
 away; ＋ and the round button stay, with Send off. The speech goes after the text that is there, and
 the words that can still change are grey. It never sends: the user presses Send.
-Muxify hears which language it is, and *Heard as* above the field writes the same
-recording again in another one. Typing, Send or another Pane ends it and keeps
+Muxify hears which language it is, and keeps that language from the first word it
+shows. *Heard as* above the field writes the same recording again in another one. Typing, Send or another Pane ends it and keeps
 the text. The sound is never saved and never leaves the phone. The first tap
 offers the download of its files. The microphone in the Key Row, and Dictate as
 an action of the Grip, open the Composer and start it (ADR 0118).

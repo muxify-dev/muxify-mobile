@@ -151,6 +151,20 @@ it('keeps the last words when the Composer goes away right after ✓', async () 
   expect(engine.forget).toHaveBeenCalled();
 });
 
+it.each([
+  ['', 'Please run all the tests again now'],
+  ['run.', 'Please run all the tests again now'],
+  ['Run all the tests again, now.', 'Please Run all the tests again, now.'],
+])('keeps the text that the user saw when ✓ gives much less: %p', async (final, expected) => {
+  const { voice, drafts, say, text, engine } = setUp({ text: 'Please' });
+  await voice.tap(drafts, '%1');
+  say({ text: 'run all the tests again now', soft: 4 });
+  engine.finish.mockResolvedValueOnce({ text: final, language: 'en' });
+  await voice.finish();
+  expect(text()).toBe(expected);
+  expect(voice.state()).toMatchObject({ kind: 'heard', language: 'en' });
+});
+
 it('closes the microphone when the user ended it before it opened', async () => {
   const { voice, drafts, engine } = setUp();
   let open = () => {};

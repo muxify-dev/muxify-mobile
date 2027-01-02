@@ -1,27 +1,25 @@
 import Foundation
 
-/// The models in memory. The recognizer of a language loads when that language is heard.
+/// The models in memory. All of them load at once, while the user says the first words.
 final class VoiceModels {
   /// The languages that Auto chooses from. More would make each guess worse.
   static let languages = ["ru", "en", "es"]
 
   let detector: SpokenLanguageDetector
-  private let voiceDetector: Data
-  private var recognizers: [String: TinyASRModel] = [:]
+  private let russianEnglish: TinyASRModel
+  private let spanish: TinyASRModel
 
   init() throws {
-    voiceDetector = try VoiceFiles.unpacked(VoiceFiles.voiceDetector)
+    let voiceDetector = try VoiceFiles.unpacked(VoiceFiles.voiceDetector)
     detector = try SpokenLanguageDetector(
       model: VoiceFiles.unpacked(VoiceFiles.languageDetector), voiceDetector: voiceDetector)
+    russianEnglish = try TinyASRModel(
+      recognizer: VoiceFiles.unpacked(VoiceFiles.russianEnglish), voiceDetector: voiceDetector, threadCount: 2)
+    spanish = try TinyASRModel(
+      recognizer: VoiceFiles.unpacked(VoiceFiles.spanish), voiceDetector: voiceDetector, threadCount: 2)
   }
 
-  func recognizer(for language: String) throws -> TinyASRModel {
-    let file = language == "es" ? VoiceFiles.spanish : VoiceFiles.russianEnglish
-    if let loaded = recognizers[file.name] { return loaded }
-    let loaded = try TinyASRModel(recognizer: VoiceFiles.unpacked(file), voiceDetector: voiceDetector, threadCount: 2)
-    recognizers[file.name] = loaded
-    return loaded
-  }
+  func recognizer(for language: String) -> TinyASRModel { language == "es" ? spanish : russianEnglish }
 }
 
 /// One recording and its text. It keeps the sound in memory until it is forgotten, so that the same words can be
@@ -58,15 +56,15 @@ final class Dictation {
     checkedAt = samples.count
     let recent = Array(samples.suffix(Self.detectionSampleCount))
     guard models.detector.secondsOfSpeech(in: recent) >= Self.speechNeeded else { return nil }
-    let live = try begin()
-    return (live.text, live.softCount)
+    let live = try begin(.opening) { $0.text }.live
+    return live.text.isEmpty ? nil : (live.text, live.softCount)
   }
 
   /// The whole text, or "" when nobody spoke.
   func finish() throws -> String {
     if let live { return try live.finish() }
     guard models.detector.secondsOfSpeech(in: samples) >= Self.leastSpeech else { return "" }
-    return try begin().finish()
+    return try begin(.shortPhrase) { try $0.finish() }.text
   }
 
   /// The same recording, written in another language.
@@ -79,15 +77,36 @@ final class Dictation {
     return pieces.filter { !$0.isEmpty }.joined(separator: " ")
   }
 
-  /// Settles the language from what was heard, and recognizes it from the first word.
-  private func begin() throws -> TinyASRLiveRecognition {
-    let heard = models.detector.language(
+  /// Settles the language, for the whole recording. Each language writes what was heard, and the one that wrote real
+  /// words goes on. The sound alone misleads: with an accent, Spanish sounds like another language.
+  private func begin(
+    _ trust: Trust, reading read: (TinyASRLiveRecognition) throws -> String
+  ) throws -> (live: TinyASRLiveRecognition, text: String) {
+    let shares = models.detector.shares(
       in: Array(samples.suffix(Self.detectionSampleCount)), among: VoiceModels.languages)
-    guard let heard else { throw VoiceFailure("The language detector gave no answer") }
-    let live = try TinyASRLiveRecognition(model: models.recognizer(for: heard), language: heard, context: context)
-    _ = try live.push(samples)
-    self.live = live
-    language = heard
-    return live
+    var best: (score: Double, language: String, live: TinyASRLiveRecognition, text: String)?
+    for language in VoiceModels.languages {
+      let live = try TinyASRLiveRecognition(model: models.recognizer(for: language), language: language, context: context)
+      _ = try live.push(samples)
+      let text = try read(live)
+      let letters = KnownWords.letterCount(in: text, language: language) ?? 0
+      let score = log((shares[language] ?? 0) + trust.doubtOfSound) + trust.weightOfWords * log(Double(letters) + 2)
+      if score > best?.score ?? -.infinity { best = (score, language, live, text) }
+    }
+    guard let best else { throw VoiceFailure("There is no language to choose") }
+    live = best.live
+    language = best.language
+    return (best.live, best.text)
+  }
+
+  /// How the sound and the words count against each other. Measured on native speech, on accents and on Russian with
+  /// English code words, where these weights helped accents and lost no native clip.
+  private struct Trust {
+    let doubtOfSound: Double
+    let weightOfWords: Double
+
+    static let opening = Trust(doubtOfSound: 0.2, weightOfWords: 3)
+    /// One or two words look real in a wrong language too, so the sound counts for more.
+    static let shortPhrase = Trust(doubtOfSound: 0.01, weightOfWords: 1)
   }
 }

@@ -61,6 +61,12 @@ const IDLE: VoiceState = { kind: 'idle' };
 const after = (before: string, speech: string) =>
   speech === '' ? before : before === '' || /\s$/.test(before) ? before + speech : `${before} ${speech}`;
 
+/** TinyASR can lose words in its last step. The user agreed to what the screen showed, so a much shorter text does not replace it. */
+function settled(preview: string, final: string): string {
+  const count = (text: string) => text.split(/\s+/).filter(Boolean).length;
+  return count(final) < 0.8 * count(preview) ? preview : final;
+}
+
 const isLanguage = (code: string): code is VoiceLanguage => (VOICE_LANGUAGES as readonly string[]).includes(code);
 
 export type VoiceTyping = ReturnType<typeof createVoiceTyping>;
@@ -151,11 +157,12 @@ export function createVoiceTyping(engine: VoiceEngine) {
     try {
       const heard = await engine.finish();
       if (mine !== step) return;
-      if (heard.text === '' || !isLanguage(heard.language)) {
+      const preview = text.slice(before.length).trim();
+      if ((heard.text === '' && preview === '') || !isLanguage(heard.language)) {
         write({ kind: 'finishing', drafts, paneId, before, text: before });
         return drop({ kind: 'problem', drafts, paneId, problem: 'nothing-heard' });
       }
-      write({ kind: 'heard', drafts, paneId, before, text: after(before, heard.text), language: heard.language, rewriting: false, noWordsIn: null });
+      write({ kind: 'heard', drafts, paneId, before, text: after(before, settled(preview, heard.text)), language: heard.language, rewriting: false, noWordsIn: null });
     } catch {
       if (mine === step) drop({ kind: 'problem', drafts, paneId, problem: 'failed' });
     }
