@@ -52,7 +52,7 @@ export interface Part {
   showAll?: ShowAll;
 }
 
-/** What one cell draws, for each of the 11 kinds of `ChatRow`. */
+/** What one cell draws, for each of the 12 kinds of `ChatRow`. */
 export type RowContent =
   | { kind: 'user'; text: Span[]; showAll?: ShowAll }
   | { kind: 'assistant'; blocks: Block[]; showAll?: ShowAll }
@@ -70,6 +70,7 @@ export type RowContent =
   | { kind: 'commandOutput'; text: Span[]; open: boolean | null; showAll?: ShowAll }
   /** `open` is null when the notice has no result to open. `body` comes only while it is open. */
   | { kind: 'notice'; mark: 'completed' | 'failed' | 'other'; summary: string; usage: string; open: boolean | null; body?: Part }
+  | { kind: 'recap'; text: Span[]; showAll?: ShowAll }
   /** The members are rows of their own, after the group while it is open. */
   | { kind: 'toolGroup'; title: string; detail: string; open: boolean }
   | { kind: 'pending'; text: string; line: string };
@@ -115,7 +116,7 @@ export type ChatListEvent =
   | { type: 'link'; url: string }
   /** An item of a link's menu, other than Open: Open sends `link`, as a tap does. */
   | { type: 'linkAction'; url: string; action: LinkAction }
-  /** On a message row only: a user or Agent message, a command or its output. */
+  /** On a message row only: a user or Agent message, a command or its output, or a recap. */
   | { type: 'entryAction'; key: string; action: EntryAction }
   | { type: 'showAll'; entry: number }
   /** The oldest row came into view: JS asks the Host for the page before it. */

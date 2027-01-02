@@ -50,8 +50,12 @@
       "rev": 12
     },
     {
-      "key": "pending p1",
+      "key": "entry 12",
       "rev": 13
+    },
+    {
+      "key": "pending p1",
+      "rev": 14
     }
   ],
   "rows": [
@@ -254,6 +258,26 @@
     {
       "key": "entry 11",
       "rev": 12,
+      "kind": "recap",
+      "text": [
+        {
+          "text": "※ Recap  ",
+          "marks": [
+            "bold"
+          ]
+        },
+        {
+          "text": "The plan is done. Next: read "
+        },
+        {
+          "text": "https://example.com",
+          "link": "https://example.com"
+        }
+      ]
+    },
+    {
+      "key": "entry 12",
+      "rev": 13,
       "kind": "user",
       "text": [
         {
@@ -261,13 +285,13 @@
         }
       ],
       "showAll": {
-        "entry": 11,
+        "entry": 12,
         "label": "Show all · 20 KB"
       }
     },
     {
       "key": "pending p1",
-      "rev": 13,
+      "rev": 14,
       "kind": "pending",
       "text": "Next step",
       "line": "Sending…"

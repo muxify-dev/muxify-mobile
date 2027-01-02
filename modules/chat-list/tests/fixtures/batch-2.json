@@ -39,7 +39,7 @@
     },
     {
       "key": "entry 10",
-      "rev": 14
+      "rev": 15
     },
     {
       "key": "turn 1",
@@ -51,17 +51,21 @@
     },
     {
       "key": "entry 12",
-      "rev": 15
+      "rev": 13
     },
     {
       "key": "entry 13",
       "rev": 16
+    },
+    {
+      "key": "entry 14",
+      "rev": 17
     }
   ],
   "rows": [
     {
       "key": "entry 10",
-      "rev": 14,
+      "rev": 15,
       "kind": "notice",
       "mark": "completed",
       "summary": "Task done",
@@ -76,8 +80,8 @@
       }
     },
     {
-      "key": "entry 12",
-      "rev": 15,
+      "key": "entry 13",
+      "rev": 16,
       "kind": "user",
       "text": [
         {
@@ -86,8 +90,8 @@
       ]
     },
     {
-      "key": "entry 13",
-      "rev": 16,
+      "key": "entry 14",
+      "rev": 17,
       "kind": "assistant",
       "blocks": [
         {

@@ -7,7 +7,7 @@
 
 import { array, number, object, string } from '@/topics/json-shape';
 
-export type EntryRole = 'user' | 'assistant' | 'tool_call' | 'tool_result' | 'command' | 'command_output' | 'notice';
+export type EntryRole = 'user' | 'assistant' | 'tool_call' | 'tool_result' | 'command' | 'command_output' | 'notice' | 'recap';
 /** A user Entry that the app draws as a Marker. */
 export type EntryMeta = 'compact_summary' | 'interrupt';
 export type MarkerKind = 'compacted' | 'resumed' | 'aborted' | 'api_error';
@@ -209,7 +209,7 @@ export type ConversationItem =
   | { kind: 'approval'; approval: Approval }
   | { kind: 'approval_closed'; id: string; by: ApprovalClosedBy | null };
 
-const ROLES: readonly EntryRole[] = ['user', 'assistant', 'tool_call', 'tool_result', 'command', 'command_output', 'notice'];
+const ROLES: readonly EntryRole[] = ['user', 'assistant', 'tool_call', 'tool_result', 'command', 'command_output', 'notice', 'recap'];
 const METAS: readonly EntryMeta[] = ['compact_summary', 'interrupt'];
 const MARKER_KINDS: readonly MarkerKind[] = ['compacted', 'resumed', 'aborted', 'api_error'];
 const STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'failed'];

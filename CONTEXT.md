@@ -1776,15 +1776,15 @@ that never changes. A turn holds many Entries. A tool call and its result, which
 share a call id, are one row in the Chat View. An Entry that the Host marks
 `compact_summary` or `interrupt` draws as a Marker line and not as a bubble.
 The roles are `user`, `assistant`, `tool_call`, `tool_result`, and the Harness
-Entry roles `command`, `command_output` and `notice`.
+Entry roles `command`, `command_output`, `notice` and `recap`.
 _Avoid_: line, record, event, turn, message (when you mean the Entry)
 
 **Harness Entry**:
 An Entry that Claude Code writes and no person typed: a slash command or a `!`
 shell command (`command`, which opens a turn), what it printed
-(`command_output`, which does not), or a finished background task (`notice`,
+(`command_output`, which does not), a finished background task (`notice`,
 which does not, with a `notice` object of `status`, `summary`, `task_id`,
-`tool_uses` and `duration_ms`). The Host decides the role from the record's leading tag, and the
+`tool_uses` and `duration_ms`), or a Recap (`recap`, which does not). The Host decides the role from the record's leading tag, and the
 apps only draw it. A command is a monospace user bubble; its output is dim
 text under it, closed after three lines, and no row when it is empty.
 _Avoid_: system message, XML bubble
@@ -1795,6 +1795,13 @@ its summary, and "33 tools · 9 min" when the usage is known. A tap opens the
 task's result. Its `task_id` is the id of the thread whose task ended: that
 thread's row shows the usage when the Host's list says that it does not run.
 _Avoid_: notification (that is the Host's word for the record)
+
+**Recap**:
+The two or three sentences that Claude Code writes while the user is away: where
+the work stands and what comes next. The Chat View shows its whole text, dim,
+under the line of the turn that ended. The Host sends it only to a client that
+declares the capability `recaps` (desktop ADR 0161).
+_Avoid_: summary (that is a compaction's), away summary
 
 **Sub-agent list**:
 The Host's list of every sub-agent of a Pane's conversation, at every depth: for

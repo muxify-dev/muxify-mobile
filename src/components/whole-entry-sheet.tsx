@@ -60,7 +60,7 @@ const SELECT_PIECE = 64 * 1024;
 
 const SHEET_TITLES: Record<Entry['role'], string> = {
   user: 'Your message', assistant: 'Answer', tool_call: 'Tool', tool_result: 'Tool',
-  command: 'Command', command_output: 'Output', notice: 'Task result',
+  command: 'Command', command_output: 'Output', notice: 'Task result', recap: 'Recap',
 };
 
 /**

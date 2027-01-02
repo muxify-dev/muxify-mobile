@@ -61,6 +61,8 @@ export function rowContent(row: ChatRow, open: boolean): RowContent {
       if (canOpen && open) content.body = part(entry);
       return content;
     }
+    case 'recap':
+      return { kind: 'recap', text: [{ text: '※ Recap  ', marks: ['bold'] }, ...linkSpans(row.entry.text)], ...showAllOf(row.entry) };
     case 'toolGroup':
       return { kind: 'toolGroup', ...toolGroupLine(row.members), open };
     case 'pending':

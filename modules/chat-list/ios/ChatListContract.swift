@@ -159,7 +159,7 @@ struct PendingContent: Decodable, Equatable {
   let line: String
 }
 
-/// What one cell draws, for each of the 11 kinds of `ChatRow`.
+/// What one cell draws, for each of the 12 kinds of `ChatRow`.
 enum RowContent: Decodable, Equatable {
   case user(TextContent)
   case assistant(AssistantContent)
@@ -170,6 +170,7 @@ enum RowContent: Decodable, Equatable {
   case command(TextContent)
   case commandOutput(CommandOutputContent)
   case notice(NoticeContent)
+  case recap(TextContent)
   case toolGroup(ToolGroupContent)
   case pending(PendingContent)
 
@@ -188,6 +189,7 @@ enum RowContent: Decodable, Equatable {
     case "command": self = .command(try TextContent(from: decoder))
     case "commandOutput": self = .commandOutput(try CommandOutputContent(from: decoder))
     case "notice": self = .notice(try NoticeContent(from: decoder))
+    case "recap": self = .recap(try TextContent(from: decoder))
     case "toolGroup": self = .toolGroup(try ToolGroupContent(from: decoder))
     case "pending": self = .pending(try PendingContent(from: decoder))
     default: throw RowContractError.kind(kind)
@@ -196,10 +198,10 @@ enum RowContent: Decodable, Equatable {
 }
 
 extension RowContent {
-  /// A message: a bubble, the Agent's text, a command or its output. Its edit menu has Copy Message and Select Text.
+  /// A message: a bubble, the Agent's text, a command or its output, or a recap. Its edit menu has Copy Message and Select Text.
   var isMessage: Bool {
     switch self {
-    case .user, .assistant, .command, .commandOutput: return true
+    case .user, .assistant, .command, .commandOutput, .recap: return true
     default: return false
     }
   }
