@@ -1,5 +1,5 @@
 ---
-# land-on-main 7 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
+# land-on-main 8 - the original is muxify-dev/muxify-mobile .agents/skills/land-on-main/SKILL.md; fix it there, then copy it.
 name: land-on-main
 description: "Land finished work in a repository that lands once (its merge policy is `ask`, or it has `.agents/skills/land-on-main`): an agent that did not write the change checks the whole branch, writes its PR, and merges it or asks for the go, as the merge policy says. Use when the work on a branch is built, when the user says to land it, or when they give the go for a PR that waits."
 ---
@@ -34,7 +34,12 @@ command, or no answer from it, the policy is `ask`.
    stop, and say how to split the branch. When the work has a branch in more
    than one repository, read [`SETS.md`](SETS.md) now. Done when each changed
    file belongs to the request, or is on your list of what nobody asked for.
-3. **Bring the branch up to date.** With `ask`, always rebase onto the newest
+3. **Take the turn, and bring the branch up to date.** When the command
+   `pult` exists, run `pult landing begin --wait 9` first. Exit status 75
+   means that another landing has the turn: run it again until you have it. It
+   says when a red default branch has an owner already. [Give the turn
+   back](#the-turn) before you ask the user anything. Without `pult`, go on.
+   With `ask`, always rebase onto the newest
    default branch. With another policy, rebase when git has a conflict, or
    when you judge that the newer commits can change the result of the checks.
    Solve a conflict when the intent of both sides is clear, and ask the user
@@ -101,13 +106,14 @@ command, or no answer from it, the policy is `ask`.
 
    To merge, use [the repository's method](#the-merge-method). When your tools
    deny the merge, ask for the go, and name the denial as the reason. To ask,
-   give the PR, what changes for its users, what no check covered, each failure
-   you left, and the first reason to look. End with `BLOCKED: <PR> — land it?`.
+   first [give the turn back](#the-turn). Then give the PR, what changes for
+   its users, what no check covered, each failure you left, and the first
+   reason to look. End with `BLOCKED: <PR> — land it?`.
    The go is the user's answer to that question. Their earlier request to land
    the work starts a landing, and is no go. Done when the PR is merged, or the
    question is with the user.
-7. **After the go**, any agent can finish, the author too. Look at the default
-   branch again. With `ask`, when it moved, rebase, run the required checks
+7. **After the go**, any agent can finish, the author too. Take a new turn
+   first, as in step 3. Look at the default branch again. With `ask`, when it moved, rebase, run the required checks
    again, push, and write their results in the PR. Wait until the CI is green,
    where there is one. A failure goes through the table, and when one is left
    that the user did not see, ask again. The go covers the change that the
@@ -128,6 +134,18 @@ the merge. When it names no commit, or one that is more than a day old, propose
 `/green-main` to the user in your report, unless they said no to full runs.
 Where the repository has `scripts/ship-parts.ini`, do this for each part that
 the landing changed: `last-good --part <name>`.
+
+## The turn
+
+On a computer with the command `pult`, one landing at a time has the turn of a
+repository. Give it back with `pult landing end`:
+
+- after the merge,
+- before you ask the user anything,
+- when you stop for any reason.
+
+A question can wait for hours, and must not block the repository. Before you
+go on with the landing, take a new turn, as in step 3.
 
 ## The checks
 
