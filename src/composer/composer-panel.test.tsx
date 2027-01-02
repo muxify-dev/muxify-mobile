@@ -253,7 +253,7 @@ it('writes speech into the Draft, never sends it, and writes it again in the lan
   await mount(panel({ docked: true }));
   await type('Please');
   await tap('Voice typing');
-  expect(button('Send')).toBeUndefined();
+  expect(button('Send')!.props.disabled).toBe(true);
   await tap('Done');
   expect(composer.draft('%1').text).toBe('Please run the tests');
   expect(button('Heard as English')!.props.accessibilityState.selected).toBe(true);
@@ -275,13 +275,16 @@ it('ends the recording on a hardware ↩ and sends nothing', async () => {
   expect(deliver).not.toHaveBeenCalled();
 });
 
-it('throws the recording away from the ✕, which takes the place of ＋', async () => {
-  await mount(panel({ docked: true }));
-  await type('Please');
+it('keeps ＋ and Stop while it listens, and throws the recording away from the ✕', async () => {
+  const onStop = jest.fn();
+  await mount(panel({ docked: true, stop: { button: 'stop', onStop } }));
   await tap('Voice typing');
-  expect(renderer.root.findAll((node) => (node.type as unknown) === 'Menu')).toHaveLength(0);
+  expect(button('Voice typing')).toBeUndefined();
+  expect(renderer.root.findAll((node) => (node.type as unknown) === 'Menu')).toHaveLength(1);
+  await tap('Stop');
+  expect(onStop).toHaveBeenCalledTimes(1);
   await tap('Cancel recording');
-  expect(composer.draft('%1').text).toBe('Please');
+  expect(composer.draft('%1').text).toBe('');
   expect(button('Voice typing')).toBeDefined();
 });
 

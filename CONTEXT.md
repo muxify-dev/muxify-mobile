@@ -1426,8 +1426,9 @@ _Avoid_: hotkey, key binding, Shortcut (on its own)
 
 **Voice Typing**:
 Speech that becomes text in the Composer's Draft, on the phone itself, in
-Russian, English or Spanish. A tap on the microphone starts it and ✓ ends it;
-✕ throws the recording away. The speech goes after the text that is there, and
+Russian, English or Spanish. A tap on the microphone starts it, and ✓ in
+the same place ends it. ✕ at the left end of the field throws the recording
+away; ＋ and the round button stay, with Send off. The speech goes after the text that is there, and
 the words that can still change are grey. It never sends: the user presses Send.
 Muxify hears which language it is, and *Heard as* above the field writes the same
 recording again in another one. Typing, Send or another Pane ends it and keeps

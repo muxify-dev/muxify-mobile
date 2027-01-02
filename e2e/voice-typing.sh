@@ -13,7 +13,7 @@
 # ones: the first run on a simulator downloads 71 MB through the app.
 #
 #   1  the microphone stays in its place while the round button changes
-#   2  speech comes into the field after the text that is there, and nothing is sent
+#   2  speech comes into the field after the text that is there, with ✓ in the place of the microphone
 #   3  Russian speech comes as Russian, and "Heard as" writes the same recording again in another language
 #   4  ✕ throws a recording away and keeps the earlier text
 #   5  silence says "I heard nothing." and keeps the earlier text
@@ -34,6 +34,8 @@ DEVICE_ARGS=()
 SNAPSHOT="$MUXIFY_E2E_ROOT/snapshot.json"
 DOCUMENTS="$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents"
 SPEECH="$DOCUMENTS/muxify-voice-test.wav"
+evidence=${MUXIFY_E2E_EVIDENCE:-$MUXIFY_E2E_ROOT/voice-typing.failure}
+SHOTS=${MUXIFY_E2E_SHOTS:-${evidence%.failure}.shots}
 trap 'rm -f "$SPEECH"' EXIT
 
 fail() { echo "FAIL: $*"; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1; exit 1; }
@@ -103,6 +105,7 @@ wait_until 10 "the typed text" draft_is "Hello." || fail "the field did not take
 typed=$(node "Voice typing" frame) || fail "no microphone beside the text"
 # The keyboard moves the whole Composer up, so only the sideways place counts.
 [ "$(cut -d' ' -f1,3 <<<"$empty")" = "$(cut -d' ' -f1,3 <<<"$typed")" ] || fail "the microphone moved from $empty to $typed"
+send_before=$(node Send frame | cut -d' ' -f1,3)
 
 echo "== 2  speech comes into the field after the text that is there"
 dictate
@@ -114,7 +117,14 @@ if show 'label="Download"' 3000; then
 fi
 show 'label="Done"' 10000 || fail "no ✓ while it listens"
 show 'label="Cancel recording"' 3000 || fail "no ✕ while it listens"
+done_x=$(node Done frame | cut -d' ' -f1,3) send_x=$(node Send frame | cut -d' ' -f1,3)
+python3 -I - $typed $done_x $send_x $send_before <<'PY' || fail "✓ is not in the place of the microphone, or Send moved: $typed / $done_x / $send_x / $send_before"
+import sys
+mic_x, _, mic_w, _, done_x, done_w, *send = map(int, sys.argv[1:])
+sys.exit(not (abs(mic_x + mic_w / 2 - done_x - done_w / 2) <= 1 and send[:2] == send[2:]))
+PY
 wait_until 20 "the words while it listens" draft_matches '^Hello\. .*failed' || fail "the words did not come: $(draft)"
+mkdir -p "$SHOTS" && xcrun simctl io "$DEVICE" screenshot "$SHOTS/listening.png" >/dev/null 2>&1
 press 'label="Done"'
 show 'label="Heard as English"' 10000 || fail "no Heard as after the recording"
 heard=$(draft)

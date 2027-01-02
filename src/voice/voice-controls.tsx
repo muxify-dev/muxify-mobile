@@ -10,6 +10,7 @@ import { VOICE_LANGUAGES, type VoiceLanguage } from './voice-typing';
 const BARS = [0.45, 0.8, 1, 0.7, 0.4];
 const BAR_MIN = 4;
 const BAR_MAX = 20;
+export const VOICE_BARS_WIDTH = 32;
 
 /** Bars that move with the voice, so that the user sees that the microphone hears. */
 export function VoiceBars({ palette }: { palette: Appearance }) {
@@ -52,7 +53,7 @@ export function HeardAs({ language, rewriting, palette, onPick }: {
 }
 
 const styles = StyleSheet.create({
-  bars: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, width: 34, height: 38 },
+  bars: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, width: VOICE_BARS_WIDTH, height: 38 },
   bar: { width: 3, borderRadius: 1.5 },
   heard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   heardAs: { fontSize: 13, marginRight: 4 },
