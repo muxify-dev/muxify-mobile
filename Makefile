@@ -54,7 +54,7 @@ tools:
 	@command -v pod >/dev/null || brew install cocoapods
 
 # ios/ is not in git: a fresh clone makes it with expo prebuild, as the ios job of CI does. pod install builds the
-# tailnet module, which needs Go.
+# tailnet module, which needs Go, and the voice typing module, which needs Rust.
 IOS_WORKSPACE := ios/muxify.xcworkspace
 IOS_SCHEME    := muxify
 IOS_PREPARE   := pnpm install --frozen-lockfile && { [ -d ios ] || pnpm exec expo prebuild -p ios --no-install; } && cd ios && pod install

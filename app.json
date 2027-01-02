@@ -20,6 +20,7 @@
           "NSAllowsLocalNetworking": true,
           "NSAllowsArbitraryLoadsInWebContent": true
         },
+        "NSMicrophoneUsageDescription": "Muxify turns your speech into text in the Composer. The sound stays on this device.",
         "NSLocalNetworkUsageDescription": "Muxify connects to SSH Hosts on your local network, directly or through its own Tailscale."
       }
     },

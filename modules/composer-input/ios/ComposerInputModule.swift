@@ -143,13 +143,22 @@ public class ComposerInputModule: Module {
       Prop("cornerButton") { (view: ComposerInputView, side: Double) in
         view.setCornerButton(CGFloat(side))
       }
+      Prop("cornerWidth") { (view: ComposerInputView, width: Double) in
+        view.cornerWidth = CGFloat(width)
+        view.setCornerButton(view.cornerButton)
+      }
+      Prop("softTail") { (view: ComposerInputView, count: Int) in view.softTail = count }
+      OnViewDidUpdateProps { (view: ComposerInputView) in view.drawSoftTail() }
       Prop("enterSends") { (view: ComposerInputView, sends: Bool) in view.input.enterSends = sends }
       Prop("editable") { (view: ComposerInputView, editable: Bool) in view.setEditable(editable) }
       Prop("dark") { (view: ComposerInputView, dark: Bool) in
         view.overrideUserInterfaceStyle = dark ? .dark : .light
         view.input.keyboardAppearance = dark ? .dark : .light
       }
-      Prop("textColor") { (view: ComposerInputView, color: UIColor) in view.input.textColor = color }
+      Prop("textColor") { (view: ComposerInputView, color: UIColor) in
+        view.textColor = color
+        view.input.textColor = color
+      }
       Prop("tintColor") { (view: ComposerInputView, color: UIColor) in view.input.tintColor = color }
       AsyncFunction("focus") { (view: ComposerInputView) in view.takeKeys() }
       AsyncFunction("blur") { (view: ComposerInputView) in view.giveUpKeys() }
@@ -455,10 +464,33 @@ internal final class ComposerInputView: ExpoView, UITextViewDelegate, UIGestureR
     addSubview(input)
   }
 
+  private(set) var cornerButton: CGFloat = 0
+  /// The width of what sits in the corner when it is wider than one button, or 0.
+  var cornerWidth: CGFloat = 0
+  /// How many of the text's last UTF-16 units voice typing can still change. They are grey.
+  var softTail = 0
+  private var drewSoftTail = false
+  /// The field reads its own colour back from its first letter, which can be grey.
+  var textColor = UIColor.label
+
+  /// Runs after the props of one update, because the tail and the text come together.
+  func drawSoftTail() {
+    guard softTail > 0 || drewSoftTail, input.markedTextRange == nil else { return }
+    drewSoftTail = softTail > 0
+    let length = input.textStorage.length
+    let soft = min(softTail, length)
+    let color = textColor
+    input.textStorage.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: length - soft))
+    input.textStorage.addAttribute(
+      .foregroundColor, value: color.withAlphaComponent(0.5), range: NSRange(location: length - soft, length: soft))
+    input.typingAttributes[.foregroundColor] = color
+  }
+
   /// A button of this side sits over the bottom trailing corner. The text wraps before it, and the scroll
   /// indicator, which stays at the trailing edge, stops above it.
   func setCornerButton(_ side: CGFloat) {
-    input.textContainerInset.right = 6 + side
+    cornerButton = side
+    input.textContainerInset.right = 6 + max(side, cornerWidth)
     input.verticalScrollIndicatorInsets.bottom = side
     setNeedsLayout()
   }

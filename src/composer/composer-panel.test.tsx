@@ -37,6 +37,16 @@ jest.mock('./native-input', () => {
     }),
   };
 });
+jest.mock('@/voice/device-voice', () => {
+  const { createVoiceTyping } = jest.requireActual<typeof import('@/voice/voice-typing')>('@/voice/voice-typing');
+  const mockEngine = {
+    missingBytes: jest.fn(async () => 0), download: jest.fn(async () => {}), askMicrophone: jest.fn(async () => true),
+    start: jest.fn(async () => {}), finish: jest.fn(async () => ({ text: 'run the tests', language: 'en' })),
+    rewrite: jest.fn(async () => 'corre las pruebas'), forget: jest.fn(async () => {}),
+    onText: () => {}, onLost: () => {}, onDownload: () => {},
+  };
+  return { mockEngine, voiceTyping: createVoiceTyping(mockEngine), onVoiceLevel: () => () => {} };
+});
 const { mockFocus, mockPaste } = jest.requireMock<{ mockFocus: jest.Mock; mockPaste: jest.Mock }>('./native-input');
 
 const deliver = jest.fn((_text: string, _id: MessageId) => {});
@@ -180,7 +190,7 @@ it('draws the Terminal View\'s Composer as the same message bar, which names its
   expect(field().props.placeholder).toBe('Message to Pane %1');
   expect(field().props.maxLines).toBe(3);
   expect(['Photos', 'Files', 'Paste'].map((label) => addItem(label))).toHaveLength(3);
-  expect(sends()).toHaveLength(0);
+  expect(send().props.disabled).toBe(true);
 
   await type('make test');
   expect(send().props.disabled).toBe(false);
@@ -188,18 +198,18 @@ it('draws the Terminal View\'s Composer as the same message bar, which names its
   expect(deliver.mock.calls[0]?.[0]).toContain('make test');
 });
 
-it('draws the docked Composer as a message bar, with Send only when there is something to send', async () => {
+it('draws the docked Composer as a message bar, with Send off until there is something to send', async () => {
   await mount(panel({ docked: true }));
 
   expect(texts().join('\n')).not.toContain('%1');
   expect(field().props.placeholder).toBe('Message');
-  expect(sends()).toHaveLength(0);
+  expect(send().props.disabled).toBe(true);
 
   await type('hello');
   expect(send().props.disabled).toBe(false);
 
   await type('  ');
-  expect(sends()).toHaveLength(0);
+  expect(send().props.disabled).toBe(true);
 });
 
 it('turns the round button into Stop while the field holds nothing, and into Send once it does', async () => {
@@ -219,11 +229,60 @@ it('turns the round button into Stop while the field holds nothing, and into Sen
   expect(byLabel('Stop')).toHaveLength(1);
 });
 
-it('uses the Stop button space to explain why it cannot send Esc', async () => {
+it('turns Stop off and says in the empty field why it cannot send Esc', async () => {
   await mount(panel({ docked: true, stop: { button: 'needs-link', onStop: jest.fn() } }));
   const label = renderer.root.findAllByType(Text).find((node) => node.props.children === 'Needs the link');
   expect(StyleSheet.flatten(label?.props.style).color).toBe(CHROME.destructive);
-  expect(renderer.root.findAllByProps({ accessibilityLabel: 'Stop' })).toHaveLength(0);
+  expect(renderer.root.findAllByProps({ accessibilityLabel: 'Stop' })[0]!.props.disabled).toBe(true);
+});
+
+const button = (label: string) => renderer.root.findAll((node) => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function')[0];
+const tap = (label: string) => act(async () => { button(label)!.props.onPress(); });
+
+it('has the microphone and one round button beside it in each state of the docked field', async () => {
+  const round = () => ['Send', 'Stop', 'Stopping…'].filter((label) => button(label));
+  await mount(panel({ docked: true }));
+  expect([!!button('Voice typing'), round()]).toEqual([true, ['Send']]);
+  for (const state of ['stop', 'stopping', 'needs-link', null] as const) {
+    await act(async () => { renderer.update(panel({ docked: true, stop: { button: state, onStop: jest.fn() } })); });
+    expect([!!button('Voice typing'), round().length]).toEqual([true, 1]);
+  }
+});
+
+it('writes speech into the Draft, never sends it, and writes it again in the language that the user taps', async () => {
+  await mount(panel({ docked: true }));
+  await type('Please');
+  await tap('Voice typing');
+  expect(button('Send')).toBeUndefined();
+  await tap('Done');
+  expect(composer.draft('%1').text).toBe('Please run the tests');
+  expect(button('Heard as English')!.props.accessibilityState.selected).toBe(true);
+
+  await tap('Heard as Spanish');
+  expect(composer.draft('%1').text).toBe('Please corre las pruebas');
+  expect(deliver).not.toHaveBeenCalled();
+
+  await act(async () => { field().props.onTextChange({ nativeEvent: { text: 'Please!', eventCount: 2 } }); });
+  expect(button('Heard as Spanish')).toBeUndefined();
+});
+
+it('ends the recording on a hardware ↩ and sends nothing', async () => {
+  await mount(panel({ docked: true }));
+  await type('Please');
+  await tap('Voice typing');
+  await act(async () => { field().props.onSubmit(); });
+  expect(composer.draft('%1').text).toBe('Please run the tests');
+  expect(deliver).not.toHaveBeenCalled();
+});
+
+it('throws the recording away from the ✕, which takes the place of ＋', async () => {
+  await mount(panel({ docked: true }));
+  await type('Please');
+  await tap('Voice typing');
+  expect(renderer.root.findAll((node) => (node.type as unknown) === 'Menu')).toHaveLength(0);
+  await tap('Cancel recording');
+  expect(composer.draft('%1').text).toBe('Please');
+  expect(button('Voice typing')).toBeDefined();
 });
 
 it('shows Stopping… off while a Stop request waits, and no Stop when it is not on offer', async () => {

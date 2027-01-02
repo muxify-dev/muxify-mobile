@@ -9,13 +9,15 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ColorValue } from 'react-native';
 
 import type { SendOff } from '@/chat/send-off';
 import type { StopButton } from '@/chat/stop';
 import type { Appearance } from '@/constants/app-theme';
 import { deviceScrollLog } from '@/diagnostics/device-scroll-log';
 import type { InputNoticeCopy } from '@/lib/input-notice-copy';
+import { voiceTyping } from '@/voice/device-voice';
+import { HeardAs, LANGUAGE_NAMES, VoiceBars } from '@/voice/voice-controls';
 import { busy, type ChatConversation, type Composer } from './composer';
 import { ComposerInput, nativePaste, type ComposerInputRef } from './native-input';
 import { stageFile } from './staging';
@@ -31,6 +33,8 @@ const ONE_LINE_FIELD = ONE_LINE + 2 * StyleSheet.hairlineWidth;
 /** The round button and the margin around it, in the docked field's bottom trailing corner. */
 const ROUND = 30;
 const ROUND_MARGIN = 4;
+/** The microphone, and the bars that take its place, left of the round button. */
+const MICROPHONE = 34;
 
 /**
  * The Composer: where a message for a Pane is prepared before it is sent.
@@ -95,6 +99,26 @@ export function ComposerPanel({ chooseSession, composer, paneId, connected, held
   const pasting = bubbles.some((one) => one.at === 'pending' && one.lane.kind === 'paste' && one.took === null);
   // A Say that the Lane could not settle waits for the user: Send it again, take its text back to the input, or drop it.
   const heldSay = bubbles.find((one) => one.at === 'held') ?? null;
+  const anyVoice = useSyncExternalStore(voiceTyping.subscribe, voiceTyping.state);
+  const voice = anyVoice.kind !== 'idle' && anyVoice.drafts === composer && anyVoice.paneId === paneId ? anyVoice : null;
+  const recording = voice?.kind === 'starting' || voice?.kind === 'listening' || voice?.kind === 'finishing';
+  useEffect(() => {
+    // Not for "inactive": iOS asks for the microphone over the app.
+    const away = AppState.addEventListener('change', (next) => { if (next === 'background') void voiceTyping.leave(composer, paneId); });
+    return () => {
+      away.remove();
+      void voiceTyping.leave(composer, paneId);
+    };
+  }, [composer, paneId]);
+  const offered = voice?.kind === 'offer' ? voice.bytes : 0;
+  useEffect(() => {
+    if (offered === 0) return;
+    Alert.alert(
+      'Download voice typing?',
+      `It is ${Math.round(offered / 1e6)} MB, for Russian, English and Spanish. Your voice stays on this ${Platform.OS === 'ios' && Platform.isPad ? 'iPad' : 'iPhone'}.`,
+      [{ text: 'Not Now', style: 'cancel', onPress: voiceTyping.dismiss }, { text: 'Download', onPress: () => { void voiceTyping.download(); } }],
+    );
+  }, [offered]);
   const uploading = phase.kind === 'uploading';
   const locked = busy(draft);
   // An upload keeps its Cancel; its message goes behind the held keys when it ends.
@@ -151,6 +175,13 @@ export function ComposerPanel({ chooseSession, composer, paneId, connected, held
         : sendOff?.line;
   // Only the send-off line can take a tap: the other lines say what the Draft does.
   const statusTap = status === sendOff?.line ? sendOff?.toTerminal ?? null : null;
+  const voiceLine = voice?.kind === 'downloading' ? `Downloading voice typing, ${Math.round(100 * voice.fraction)}%`
+    : voice?.kind === 'problem' ? {
+      'no-permission': 'Muxify may not use the microphone. Open Settings',
+      'no-download': 'Voice typing did not download. Tap the microphone to try again.',
+      'nothing-heard': 'I heard nothing.',
+      failed: 'Voice typing stopped. Tap the microphone to try again.',
+    }[voice.problem] : voice?.kind === 'heard' && voice.noWordsIn ? `I heard no words in ${LANGUAGE_NAMES[voice.noWordsIn]}.` : null;
 
   const glass = isGlassEffectAPIAvailable();
   const Card = glass ? GlassView : View;
@@ -207,10 +238,12 @@ export function ComposerPanel({ chooseSession, composer, paneId, connected, held
       textColor={palette.toolbarTint}
       tintColor={palette.controlAccent}
       // The Terminal View can show more than one Pane, so its empty field names the one that gets the message.
-      placeholder={docked ? 'Message' : `Message to Pane ${paneId}`}
+      placeholder={recording ? 'Listening…' : docked ? 'Message' : `Message to Pane ${paneId}`}
+      softTail={voice?.kind === 'listening' ? voice.soft : 0}
       enterSends={docked}
       maxLines={docked ? DOCKED_MAX_LINES : TERMINAL_MAX_LINES}
       cornerButton={ROUND + 2 * ROUND_MARGIN}
+      cornerWidth={MICROPHONE + ROUND + 2 * ROUND_MARGIN}
       onContentHeight={({ nativeEvent }) => {
         // The Composer's height moves what is above it: a reader of a jump needs to see it change.
         const scrollLog = deviceScrollLog();
@@ -225,7 +258,11 @@ export function ComposerPanel({ chooseSession, composer, paneId, connected, held
         // A picker or the preview takes the keyboard away itself: that is not the user's wish.
         if (!picking && !preview) onKeyboardUser(nativeEvent.focused);
       } : undefined}
-      onSubmit={() => { if (ready) void composer.send(paneId, conversation); }}
+      onSubmit={() => {
+        // ↩ is ✓ while it listens: the last words can still change, and the user must see them before they go.
+        if (recording) void voiceTyping.finish();
+        else if (ready) void composer.send(paneId, conversation);
+      }}
       onImagePaste={({ nativeEvent: { id } }) => {
         composer.add(paneId, 'Pasted image', async () => {
           const pasted = await nativePaste.preparePaste(id);
@@ -243,6 +280,14 @@ export function ComposerPanel({ chooseSession, composer, paneId, connected, held
           <Text style={[styles.message, { color: palette.controlAccent }]}>{status}</Text>
         </Pressable>
       ) : status ? <Text style={[styles.message, { color: palette.secondaryLabel }]}>{status}</Text> : null}
+      {voiceLine && voice?.kind === 'problem' && voice.problem === 'no-permission' ? (
+        <Pressable accessibilityRole="button" onPress={() => { voiceTyping.dismiss(); void Linking.openSettings(); }} style={styles.statusTap}>
+          <Text style={[styles.message, { color: palette.controlAccent }]}>{voiceLine}</Text>
+        </Pressable>
+      ) : voiceLine ? <Text style={[styles.message, { color: palette.secondaryLabel }]}>{voiceLine}</Text> : null}
+      {voice?.kind === 'heard' ? (
+        <HeardAs language={voice.language} rewriting={voice.rewriting} palette={palette} onPick={(language) => { void voiceTyping.rewrite(language); }} />
+      ) : null}
     </>
   );
   const heldActions = held ? (
@@ -281,12 +326,20 @@ export function ComposerPanel({ chooseSession, composer, paneId, connected, held
   // there is something to send, Cancel for an upload, and while the field
   // holds nothing, Stop when the Agent's turn can be stopped.
   const hasContent = draft.text.trim().length > 0 || draft.attachments.length > 0;
+  const offersStop = !recording && !uploading && !(hasContent && !held) && !!stop?.button;
+  const micOff = locked || (!!chooseSession && !draft.text);
   return (
     <View style={styles.dock}>
       {lines}
       {heldActions}
       <View style={styles.bar}>
-        <Host matchContents colorScheme={appearance} seedColor={palette.controlAccent}>
+        {recording ? (
+          <Card style={[styles.cancelVoice, glass ? null : tile]} {...glassProps}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancel recording" onPress={voiceTyping.cancel} hitSlop={4} style={styles.cancelVoiceTap}>
+              <SymbolView name="xmark" size={17} weight="semibold" tintColor={palette.controlAccent} />
+            </Pressable>
+          </Card>
+        ) : <Host matchContents colorScheme={appearance} seedColor={palette.controlAccent}>
           <Menu
             label={
               <SwiftImage systemName="plus" size={19} color={palette.controlAccent}
@@ -298,24 +351,37 @@ export function ComposerPanel({ chooseSession, composer, paneId, connected, held
             <Button label="Files" systemImage="folder" onPress={add.files} />
             <Button label="Paste" systemImage="doc.on.clipboard" onPress={add.paste} />
           </Menu>
-        </Host>
+        </Host>}
         {/* The edge keeps the field visible where the glass and the screen come out the same colour. */}
         <Card style={[styles.field, styles.plain, glass ? { borderColor: palette.separator } : tile]} {...glassProps}>
           {attachments}
           {/* The input spans the field, so its scroll indicator is at the field's edge; the round button sits over its corner. */}
           <View>
             {input}
-            <View style={styles.corner}>
-              {uploading ? (
-                <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
-              ) : hasContent && !held ? (
-                <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
-              ) : stop?.button === 'needs-link' ? (
-                <Text numberOfLines={1} style={{ color: palette.destructive, lineHeight: ONE_LINE, marginRight: 10 }}>Needs the link</Text>
-              ) : stop?.button ? (
-                <Round label={stop.button === 'stop' ? 'Stop' : 'Stopping…'} symbol="stop.fill" color={palette.destructive}
-                  disabled={stop.button === 'stopping'} onPress={stop.onStop} />
+            <View style={styles.corner} pointerEvents="box-none">
+              {offersStop && stop.button === 'needs-link' && !draft.text ? (
+                <Text numberOfLines={1} style={{ color: palette.destructive }}>Needs the link</Text>
               ) : null}
+              {voice?.kind === 'listening' ? <VoiceBars palette={palette} /> : recording ? (
+                <View style={styles.microphone}><ActivityIndicator color={palette.secondaryLabel} /></View>
+              ) : (
+                <Pressable accessibilityRole="button" accessibilityLabel="Voice typing" accessibilityState={{ disabled: micOff }} disabled={micOff} hitSlop={{ top: 6, bottom: 6, left: 6 }}
+                  onPress={() => { void voiceTyping.tap(composer, paneId); }} style={[styles.microphone, micOff && { opacity: 0.35 }]}>
+                  <SymbolView name="mic.fill" size={18} tintColor={palette.secondaryLabel} />
+                </Pressable>
+              )}
+              {recording ? (
+                <Round label="Done" symbol="checkmark" color={palette.controlAccent} disabled={voice?.kind === 'finishing'}
+                  onPress={() => { void voiceTyping.finish(); }} />
+              ) : uploading ? (
+                <Round label="Cancel" symbol="xmark" color={palette.secondaryLabel} onPress={() => composer.cancel(paneId)} />
+              ) : offersStop ? (
+                <Round label={stop.button === 'stopping' ? 'Stopping…' : 'Stop'} symbol="stop.fill" color={palette.destructive}
+                  disabled={stop.button !== 'stop'} onPress={stop.onStop} />
+              ) : (
+                // Off when there is nothing to send, and never gone: the microphone beside it stays in its place.
+                <Round label="Send" symbol="arrow.up" color={palette.controlAccent} disabled={!ready} onPress={() => { void composer.send(paneId, conversation); }} />
+              )}
             </View>
           </View>
         </Card>
@@ -350,7 +416,10 @@ const styles = StyleSheet.create({
   dock: { paddingHorizontal: 10, paddingTop: 4, paddingBottom: 6 },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   field: { flex: 1, borderRadius: 20, overflow: 'hidden', paddingHorizontal: 4 },
-  corner: { position: 'absolute', right: 0, bottom: 0 },
+  corner: { position: 'absolute', right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center' },
+  microphone: { width: MICROPHONE, height: ONE_LINE, alignItems: 'center', justifyContent: 'center' },
+  cancelVoice: { width: ONE_LINE_FIELD, height: ONE_LINE_FIELD, borderRadius: ONE_LINE_FIELD / 2, overflow: 'hidden' },
+  cancelVoiceTap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, margin: ROUND_MARGIN, alignItems: 'center', justifyContent: 'center' },
   attachments: { marginTop: 6, marginHorizontal: 4, maxHeight: 88 },
   attachment: { width: 84, height: 80, marginRight: 8, borderRadius: 12, overflow: 'hidden' },

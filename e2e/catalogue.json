@@ -31,6 +31,10 @@
   "limit": 1,
   "proves": "After a split the new Pane has the keyboard, and keys typed on the way reach it and not the old Pane"
  },
+ "focus:voice-typing": {
+  "limit": 1,
+  "proves": "Speech comes into the docked Composer's Draft, Heard as writes it again in another language, and the microphone never moves"
+ },
  "gesture:grip": {
   "limit": 2,
   "proves": "A hold and a slide on the Grip open the Fan, the Edge Drawer and Quick actions, and a lift runs what is under the finger"
