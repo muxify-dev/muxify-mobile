@@ -187,6 +187,42 @@ class ReleaseRisksTest(unittest.TestCase):
         self.assertFalse(self.answer('y', terminal=False))
         self.assertTrue(self.answer('', terminal=False, RISKS='seen'))
 
+    def landed(self, answer, args=('--landing', '12', 'HEAD')):
+        """The exit status and the words for a commit 'aaa...', when gh gives this answer about the pull request."""
+        said = []
+        with mock.patch.object(release_risks, 'run', return_value=answer if isinstance(answer, str) else json.dumps(answer)), \
+                mock.patch.object(release_risks.Checkout, 'full', return_value='a' * 40), \
+                mock.patch.dict(os.environ, RISKS='seen'), mock.patch('builtins.print', side_effect=lambda *words, **_: said.extend(words)):
+            return release_risks.main(list(args)), ' '.join(said)
+
+    def test_the_merge_of_a_pull_request_that_tells_its_risks_needs_no_yes_and_shows_no_report(self):
+        pull = {'state': 'MERGED', 'mergeCommit': {'oid': 'a' * 40}, 'body': 'Words.\n\n## What we release\n\n- **Changes:** more'}
+        code, said = self.landed(pull)
+        self.assertEqual(code, 0)
+        self.assertEqual(said, 'aaaaaaaaa is the landing of #12, which tells its risks.')
+        for change, reason in (({'state': 'OPEN', 'mergeCommit': None}, 'is not merged'),
+                               ({'mergeCommit': {'oid': 'b' * 40}}, 'was merged as bbbbbbbbb, and this is aaaaaaaaa'),
+                               ({'mergeCommit': None}, 'was merged as an unknown commit'),
+                               ({'body': None}, 'has no part "What we release"'),
+                               ({'body': 'We say what we release later.'}, 'has no part "What we release"'),
+                               ({'body': '<!--\n## What we release\n-->'}, 'has no part "What we release"')):
+            with self.subTest(reason):
+                code, said = self.landed({**pull, **change})
+                self.assertEqual(code, 5)
+                self.assertIn(reason, said)
+
+    def test_a_landing_that_nobody_can_look_up_stays_here(self):
+        for answer in '', '<html>', 'null', '{}', '[1]':
+            with self.subTest(answer):
+                code, said = self.landed(answer)
+                self.assertEqual(code, 5)
+                self.assertIn('not known: ', said)
+
+    def test_a_landing_needs_the_number_of_its_pull_request(self):
+        for args in ('--landing',), ('--landing', 'HEAD'), ('--landing', '0'), ('--landing', '12', 'a', 'b'), ('--landing', '12', '--ask'):
+            with self.subTest(args):
+                self.assertEqual(self.landed({}, args)[0], 2)
+
 
 if __name__ == '__main__':
     unittest.main()
