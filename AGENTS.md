@@ -16,6 +16,10 @@ Never kill or change Sessions on the user's default server, and never stop or re
 
 `make install-ios DEVICE=<id or name>` builds Release and installs it on a paired iPhone or iPad, then opens the app. Without `DEVICE` it prints the devices and fails. `make` exits 2 for every failure, so read the code of `scripts/ios-install` in its last line, `make: *** [install-ios] Error <code>`: 2 a choice is needed (the message says which), 3 the device is locked or out of reach (ask the human to unlock it), 4 the install or launch failed. `scripts/ios-install --list --json` lists the devices.
 
+## Feature toggles
+
+A toggle of unfinished work is a field of `Settings` in `src/settings/settings.ts`, off by default, with a row in Settings. To turn one on, open the app's Settings and set its switch. The toggles now: `tmuxKeyBindings`, "tmux key bindings" under Windows & Panes.
+
 ## Upload to TestFlight
 
 `make testflight` uploads the next version of the app to App Store Connect. When the commit is not `good-to-ship`, it first shows its risks (`python3 -I scripts/release_risks.py`: the full run, the CI, what landed since, open bugs) and asks. Show that report to the human when you prepare such a release. `make testflight-cut` closes that version. Only the human runs them. Exit status 4 for `muxify.app` means that `ios/` is older than the version lines in `app.json`: delete `ios/` and run it again, and `expo prebuild` makes it new.

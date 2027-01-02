@@ -27,6 +27,7 @@ const CHANGED: Settings = {
   openInChatView: true,
   scrollLogging: true,
   pressHaptic: true,
+  tmuxKeyBindings: true,
   quickActions: {
     ctrl: [null, 'interrupt-twice', null, 'suspend'],
     cmd: ['paste', null, 'copy-pane', null],

@@ -783,6 +783,14 @@ _Avoid_: Session history, last Session place
 
 ### Terminal
 
+**Key Binding**:
+One key, or the prefix and the keys after it, that the Host's tmux has a command
+for in its key tables. The app sends the whole sequence to tmux as one Batch,
+and tmux runs the command. Every other key goes to the program in the Pane. See
+ADR 0116.
+_Avoid_: Keyboard Shortcut, which is a command-key chord that the app itself acts
+on
+
 **Control Connection**:
 The single SSH channel running `tmux -C attach`, carrying Control Commands and
 Pane output in both directions. It asks for no terminal, which is why tmux sets

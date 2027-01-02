@@ -116,6 +116,7 @@ function fakeAttach(options: AttachRequest & { colours: PaneColours | null }, lo
     spanningSurface: () => {},
     cellReported: () => {},
     sheetPresented: () => {},
+    keyBindingsChanged: (on) => log.push(`key bindings ${options.destination.sessionName} ${on}`),
     coloursChanged: (colours) => log.push(`colours ${options.destination.sessionName} ${colours.background}`),
     lifecycleChanged: (next: LifecyclePhase) =>
       log.push(`lifecycle ${options.destination.sessionName} ${next}`),
@@ -297,6 +298,21 @@ describe('the Theme’s colours', () => {
       'open work with none', 'colours work #fdf6e3', 'open play with #fdf6e3',
     ]);
   });
+});
+
+it('gives the toggle of tmux key bindings to the Attach held now and to every one opened after', async () => {
+  const log: string[] = [];
+  const holder = createAttachHolder((options) => {
+    log.push(`open ${options.destination.sessionName} ${options.keyBindings}`);
+    return fakeAttach(options, log);
+  }, { forgetLastPlace: () => Promise.resolve() });
+  await holder.open({ host: host('a'), destination: { sessionName: 'work', topic: null }, zoomed: true });
+  holder.keyBindingsChanged(true);
+  await holder.open({ host: host('b'), destination: { sessionName: 'play', topic: null }, zoomed: true });
+
+  expect(log.filter((line) => / (true|false)$/.test(line))).toEqual([
+    'open work false', 'key bindings work true', 'open play true',
+  ]);
 });
 
 describe('the one Attach the app holds', () => {
@@ -565,7 +581,7 @@ it('does not retain delivery guards in the new Attach', async () => {
   const holder = createAttachHolder(create, { forgetLastPlace: async () => {} });
   const request = { host: host('a'), destination: { sessionName: 'work', topic: null }, zoomed: true };
   await holder.open({ ...request, origin: { attach: null, sessionName: null, topicId: null }, isCurrent: () => true });
-  expect(create).toHaveBeenCalledWith({ ...request, colours: null });
+  expect(create).toHaveBeenCalledWith({ ...request, colours: null, keyBindings: false });
 });
 
 describe('a physical keyboard that leaves', () => {

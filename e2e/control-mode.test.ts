@@ -1,5 +1,5 @@
 // e2e: seam:tmux-control
-// e2e proves: `src/tmux/exec-runner.ts` `src/tmux/attach.ts` `src/domain/late-run.ts` `src/tmux/commands.ts` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/seen-text.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json` `src/lib/input-notice-copy.ts`
+// e2e proves: `src/tmux/exec-runner.ts` `src/tmux/attach.ts` `src/domain/late-run.ts` `src/tmux/commands.ts` `src/tmux/key-bindings.ts` `modules/pane-core/ios/BindingStream.swift` `src/tmux/control-connection.ts` `src/tmux/control-protocol.ts` `src/tmux/tmux-client.ts` `src/tmux/client-sizing.ts` `src/tmux/topology.ts` `src/tmux/pane-topology.ts` `src/tmux/pane-view.ts` `src/tmux/seen-text.ts` `src/tmux/pane-screen.ts` `src/tmux/selection-rows.ts` `src/tmux/transport.ts` `src/tmux/tmux-error.ts` `src/tmux/tmux-version.ts` `modules/pane-core/tests/*` `package.json` `src/lib/input-notice-copy.ts`
 /**
  * The Attach module, against a real tmux on this machine.
  *
@@ -1361,4 +1361,152 @@ describe('typed keys, against a real tmux and a link that breaks', () => {
       await attach.close();
     }, 60000);
   });
+});
+
+describe('tmux key bindings, against a real tmux', () => {
+  const KEYS = 'e2e-keys';
+  const active = () => tmux(['display-message', '-p', '-t', KEYS, '#{pane_id}']).trim();
+  const mode = (pane: string) => tmux(['display-message', '-p', '-t', pane, '#{pane_mode}']).trim();
+  const screen = (pane: string) => tmux(['capture-pane', '-p', '-t', pane]);
+  const prefix = { key: 'b', ctrl: true, alt: false, shift: false };
+
+  beforeEach(() => {
+    // tmux's own bindings, not those of this machine's user.
+    tmux(['-f', '/dev/null', 'new-session', '-d', '-s', KEYS, '-x', '40', '-y', '20', 'cat -v']);
+    tmux(['set-option', '-g', 'default-command', 'cat -v']);
+  });
+
+  afterEach(async () => {
+    await Promise.all(opened.splice(0).map((attach) => attach.close()));
+    tmux(['kill-server']);
+  });
+
+  /** An Attach on the Session, with what the phone's keyboard does for its active Pane. */
+  async function keyboard(on = true) {
+    const tap: LinkTap = { lines: [], deaf: false, gate: Promise.resolve() };
+    const { attach, children } = attachTo({ sessionName: KEYS, tap });
+    attach.keyBindingsChanged(on);
+    await until('the Sessions of the Host', () => attach.state().sessions !== null);
+    await until('the key tables', () => !on || tap.lines.some((line) => line.includes("'list-keys'")));
+    await wait(300);
+    const shown = attach.state().topology.activePane?.id as string;
+    // The Surface of the active Pane has the keyboard.
+    const view = () => attach.view(attach.state().topology.activePane?.id ?? shown);
+    return {
+      attach, children, tap, shown,
+      type: (text: string) => view().type(new TextEncoder().encode(text)),
+      press: () => view().press(prefix),
+    };
+  }
+
+  it('leaves every key to the program while the toggle is off', async () => {
+    const { tap, shown, type, press } = await keyboard(false);
+    press();
+    type('c');
+    await until('the keys in the Pane', () => screen(shown).includes('^Bc'));
+    expect(tmux(['list-windows', '-t', KEYS]).trim().split('\n')).toHaveLength(1);
+    expect(tap.lines.some((line) => line.includes("'list-keys'") || line.includes('-K'))).toBe(false);
+  }, 20000);
+
+  it('makes a Window with the prefix and c, and types what follows at once into its Pane', async () => {
+    const { attach, shown, type, press } = await keyboard();
+    type('old');
+    press();
+    type('c');
+    type('n');
+    type('ew');
+    await until('the new Window', () => active() !== shown);
+    const made = active();
+    await until('the keys in the new Pane', () => screen(made).includes('new'));
+    await until('the new Pane in the state', () => attach.state().topology.activePane?.id === made);
+    type('!');
+    await until('a later key in the new Pane', () => screen(made).includes('new!'));
+    expect(screen(shown).trim()).toBe('old');
+    expect(attach.state().input).toEqual([]);
+  }, 20000);
+
+  it('runs a binding of the root table that closes its Pane, and reports no lost key', async () => {
+    tmux(['split-window', '-t', KEYS]);
+    tmux(['bind-key', '-n', 'M-x', 'kill-pane']);
+    const { attach, shown, type } = await keyboard();
+    type('\x1bx');
+    type('z');
+    await until('the Pane closed', () => active() !== shown);
+    await until('the next key in the Pane that is left', () => screen(active()).includes('z'));
+    expect(attach.state().input).toEqual([]);
+  }, 20000);
+
+  it('uses a binding that changed after the Attach', async () => {
+    const { type, press } = await keyboard();
+    tmux(['bind-key', 'g', 'set-option', '-g', '@pressed', 'yes']);
+    press();
+    await wait(200);
+    type('g');
+    await until('the new binding', () => tmux(['show-options', '-gqv', '@pressed']).trim() === 'yes');
+  }, 20000);
+
+  it('says that it cannot show a list, and types nothing', async () => {
+    const { attach, shown, type, press } = await keyboard();
+    press();
+    type('s');
+    await until('the notice', () => attach.state().trouble?.text.includes('menus, lists and prompts') ?? false);
+    await wait(200);
+    expect(mode(shown)).toBe('');
+    expect(screen(shown).trim()).toBe('');
+  }, 20000);
+
+  it('says that copy mode covers the Pane, and leaves it with q', async () => {
+    const { attach, shown, type, press } = await keyboard();
+    press();
+    type('[');
+    await until('copy mode', () => mode(shown) === 'copy-mode');
+    await until('the notice', () => attach.state().trouble?.text.includes('copy mode') ?? false);
+    type('q');
+    await until('the end of copy mode', () => mode(shown) === '');
+    type('k');
+    await until('a key in the program', () => screen(shown).trim() === 'k');
+  }, 20000);
+
+  it('says that the detach binding disconnected the phone, and not that the Session ended', async () => {
+    const { attach, press, type } = await keyboard();
+    press();
+    type('d');
+    await reaches(attach, 'disconnected');
+    expect(attach.state().phase).toMatchObject({ reason: { kind: 'user-closed', detail: expect.stringContaining('such as detach') } });
+    expect(tmux(['list-sessions', '-F', '#{session_name}']).trim()).toBe(KEYS);
+  }, 20000);
+
+  it('runs a binding one time over a link that breaks, and counts one that tmux never got', async () => {
+    const { attach, children, tap, shown, type, press } = await keyboard();
+    tmux(['bind-key', 'g', 'set-option', '-ag', '@pressed', 'x']);
+    const pressed = () => tmux(['show-options', '-gqv', '@pressed']).trim();
+    const reconnect = async () => {
+      let open!: () => void;
+      tap.gate = new Promise<void>((resolve) => { open = resolve; });
+      children.at(-1)?.kill('SIGKILL');
+      await reaches(attach, 'reconnecting');
+      open();
+      await reaches(attach, 'connected');
+    };
+
+    press();
+    await wait(200);
+    tap.deafFrom = "'if-shell'";
+    type('g');
+    await until('the binding', () => pressed() === 'x');
+    await reconnect();
+    type('k');
+    await until('a key after the break', () => screen(shown).includes('k'));
+    expect(attach.state().input).toEqual([]);
+
+    press();
+    await wait(200);
+    tap.unsent = true;
+    type('g');
+    await wait(100);
+    await reconnect();
+    await until('the count', () => attach.state().input.some((notice) => notice.kind === 'lost'));
+    expect(attach.state().input).toEqual([{ kind: 'lost', paneId: shown, count: 1, paste: false, at: expect.any(Number) }]);
+    expect(pressed()).toBe('x');
+  }, 50000);
 });

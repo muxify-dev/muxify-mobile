@@ -8,6 +8,7 @@ import { HostServerError } from '@/ssh/host-server';
 import { WriteOutcomeUnknown } from '@/topics/request';
 import type { Host } from '@/storage/records';
 import type { OutboxToken } from '@/tmux/commands';
+import type { Landing } from '@/tmux/key-bindings';
 import type { KeyPress } from '@/tmux/key-press';
 
 import { editPause, editRule, UNSENT, type EditEntry, type EditEvent } from './edit-lane';
@@ -48,6 +49,8 @@ import { FIRST_SEND, writeRule, type WriteEffect, type WriteEntry } from './writ
 /** The Connection as the key Lanes need it. Each call rejects only when the Connection ends. */
 export interface KeyLink {
   deliver(paneId: string, batch: Batch, token: OutboxToken): Promise<DeliverResult>;
+  /** Runs the Batch of a binding. `landing` is where tmux's Client is after it, or null when tmux did not say. */
+  bind(paneId: string, batch: Batch, token: OutboxToken): Promise<{ result: DeliverResult; landing: Landing | null }>;
   readMark(paneId: string, token: OutboxToken): Promise<DeliverResult>;
   /** Answers with the Pane's mark after the burn. */
   burn(paneId: string, seq: Seq, token: OutboxToken): Promise<DeliverResult>;
@@ -72,6 +75,8 @@ export interface PaneInput {
   paste(text: string, message: MessageId | null): void;
   /** `C-l`, and then the Scrollback goes. */
   clear(): void;
+  /** The keys of one tmux binding. `onBound` hears when it is over. */
+  bind(keys: readonly string[]): void;
 }
 
 /**
@@ -132,6 +137,8 @@ export interface LanesOptions {
   onMessage: (paneId: string, id: MessageId, fate: MessageFate) => void;
   /** tmux confirmed a clear of the Pane. */
   onCleared: (paneId: string) => void;
+  /** The Pane's Lane has no binding in it any more: tmux ran it, or the Lane dropped it. */
+  onBound?: (paneId: string, landing: Landing | null) => void;
   /** For the Log: Pane ids, counts and Seqs. Never the keys. */
   say: (line: string) => void;
   /** For the Log, about verbs. */
@@ -188,6 +195,8 @@ export function createLanes(options: LanesOptions): Lanes {
   const entries = createEntries();
   /** Who hears a Pane's key Lane change what it says of its entries: held, or waiting. */
   const paneListeners = new Map<string, Set<(state: EntryState) => void>>();
+  /** The Panes with a binding in the Lane, and where it landed once tmux said so. */
+  const bound = new Map<string, Landing | null>();
   let entryCount = 0;
   const newId = (kind: string) => `${kind}:${(entryCount += 1)}` as EntryId;
 
@@ -220,6 +229,11 @@ export function createLanes(options: LanesOptions): Lanes {
       for (const listener of [...(paneListeners.get(paneId) ?? [])]) listener(seen);
     }
     if (next.cleared) options.onCleared(paneId);
+    if (after.pending === after.held.length && bound.has(paneId)) {
+      const landing = bound.get(paneId) ?? null;
+      bound.delete(paneId);
+      options.onBound?.(paneId, landing);
+    }
   }
 
   function note(before: Lane, after: Lane): void {
@@ -247,7 +261,12 @@ export function createLanes(options: LanesOptions): Lanes {
       );
       return;
     }
-    const asked = effect.kind === 'deliver' ? current.deliver(paneId, effect.batch, token) : current.readMark(paneId, token);
+    const asked = effect.kind === 'read' ? current.readMark(paneId, token)
+      : effect.batch.key.kind !== 'binding' ? current.deliver(paneId, effect.batch, token)
+        : current.bind(paneId, effect.batch, token).then(({ result, landing }) => {
+          if (mine === epoch) bound.set(paneId, landing);
+          return result;
+        });
     asked.then(
       (result) => {
         if (mine === epoch) apply(paneId, { kind: 'answered', result });
@@ -450,6 +469,10 @@ export function createLanes(options: LanesOptions): Lanes {
           if (text.length > 0) typed({ kind: 'paste', text, message });
         },
         clear: () => typed({ kind: 'clear' }),
+        bind: (keys) => {
+          bound.set(paneId, null);
+          typed({ kind: 'binding', keys });
+        },
       };
     },
 

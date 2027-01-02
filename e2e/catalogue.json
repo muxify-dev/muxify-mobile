@@ -135,6 +135,10 @@
   "limit": 3,
   "proves": "A hardware ⌘ chord and the iOS keyboard snapshot reach the app, and the Key Row shows only when they say it must"
  },
+ "seam:key-bindings": {
+  "limit": 1,
+  "proves": "With the toggle on, the prefix and a bound key run their tmux command, and with it off they go to the program"
+ },
  "seam:logs": {
   "limit": 1,
   "proves": "The Log of the launch before stays after a relaunch, and the copied Log tells a Connection's connect"

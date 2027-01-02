@@ -24,6 +24,15 @@ export function createPaneKeys(): PaneKeys {
   return new Keys();
 }
 
+export interface PaneBindings {
+  step(request: string): string;
+}
+
+export function createPaneBindings(): PaneBindings {
+  const { PaneBindings: Bindings } = requireNativeModule<{ PaneBindings: new () => PaneBindings }>('PaneCore');
+  return new Bindings();
+}
+
 export interface PaneLink {
   step(previous: PaneLink, request: string): string;
 }

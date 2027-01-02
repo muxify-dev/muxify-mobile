@@ -19,6 +19,7 @@ function shown(key: Key): string {
     case 'text': return key.gesture ? '' : new TextDecoder().decode(new Uint8Array(key.bytes));
     case 'key': return key.key === 'Up' ? '↑' : key.key === 'Left' ? '←' : key.key === 'Enter' ? '⏎' : String(key.key);
     case 'clear': return 'Clear';
+    case 'binding': return key.keys.join(' ');
     case 'paste': return key.text.replace(/\n/g, '⏎') + (key.message ? '⏎' : '');
   }
 }
@@ -336,6 +337,8 @@ describe('which keys are safe to send after a break', () => {
     [{ kind: 'key', key: { key: 'Down', ctrl: false, alt: false, shift: true } }, false],
     [{ kind: 'key', key: { key: 'c', ctrl: true, alt: false, shift: false } }, false],
     [{ kind: 'key', key: { key: 'Enter', ctrl: false, alt: false, shift: true } }, false],
+    [{ kind: 'binding', keys: ['C-b', 'c'] }, false],
+    [{ kind: 'binding', keys: ['Up'] }, false],
     [clear, false],
   ] as [Key, boolean][])('%j is %s', (key, safe) => {
     const run = live();

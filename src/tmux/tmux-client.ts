@@ -1,4 +1,7 @@
 import {
+  bindCommand,
+  keyOptionsCommand,
+  landingCommand,
   capturePaneCommand,
   capturePaneTextCommand,
   captureSelectionCommands,
@@ -42,12 +45,14 @@ import {
   type TmuxRead,
   type Typing,
 } from './commands';
+import type { KeyTables, Landing } from './key-bindings';
 import type { CommandReply, CommandRunner } from './control-connection';
 import type { Batch, DeliverResult, Seq } from '@/outbox/key-lane';
 import { keyNamingFor, renderPress, type KeyNaming } from './key-press';
 import { paneNumber, parseWindowLayout, type PaneRect } from './layout';
 import { selectionRows, type SelectionRow } from './selection-rows';
 import { TmuxError } from './tmux-error';
+import { tmuxAtLeast } from './tmux-version';
 import type { SentVerb, SplitHow, VerbAnswer, VerbServer } from '@/outbox/verb-lane';
 
 export { TmuxError };
@@ -398,6 +403,8 @@ export class TmuxClient {
         return type(typeof key.key === 'string' ? { key: key.key } : renderPress(key.key, naming));
       case 'clear':
         return type({ clear: true });
+      case 'binding':
+        return (await this.bind(paneId, batch, token)).result;
       case 'paste': {
         // New for each write: a staging line of a lost Connection that
         // arrives late then fills a buffer that no line pastes.
@@ -415,6 +422,35 @@ export class TmuxClient {
         return result;
       }
     }
+  }
+
+  /** Runs the keys of a tmux binding, and then asks where this Client is. */
+  async bind(paneId: string, { key, seq }: Batch, token: OutboxToken): Promise<{ result: DeliverResult; landing: Landing | null }> {
+    if (key.kind !== 'binding') throw new Error('This Batch is not a binding');
+    const option = inputOption(token);
+    const mark = paneMarkCommand(paneId, option);
+    const where = landingCommand();
+    // Both at once: tmux reads the second line when the keys of the first had their effect.
+    const [replies, landed] = await Promise.all([
+      this.runner.runChain([bindCommand(paneId, key.keys, seq, option)]),
+      this.runner.run(where),
+    ]);
+    // The mark is not the last reply, and a command of the binding can fail after it.
+    const marked = replies.find((reply) => reply.ok && parsePaneMark(readLines(mark, reply)[0]) !== null);
+    const [pane = '', modes] = landed.ok ? (readLines(where, landed)[0] ?? '').split(' ') : [];
+    return {
+      result: deliveryOf(marked ? [marked] : replies, mark, true),
+      landing: pane.startsWith('%') ? { paneId: pane, inMode: modes !== '0' } : null,
+    };
+  }
+
+  /** The Host's key tables, or null when its tmux is older than 3.4, where `send-keys` has no `-K`. */
+  async keyTables(): Promise<KeyTables | null> {
+    if (!(await this.host()).keyTables) return null;
+    const options = keyOptionsCommand();
+    const [keys, values] = await this.runner.runAll([['list-keys'], options]);
+    if (!keys?.ok || !values?.ok) return null;
+    return { listKeys: keys.text.join('\n'), options: (readLines(options, values)[0] ?? '').split(' ') };
   }
 
   /** The Pane's mark alone. Rejects only when the Connection ends. */
@@ -444,9 +480,9 @@ export class TmuxClient {
   }
 
   /** Read once per Connection: a Host's tmux does not change under it. */
-  private abilities: Promise<{ naming: KeyNaming } & VerbServer> | null = null;
+  private abilities: Promise<{ naming: KeyNaming; keyTables: boolean } & VerbServer> | null = null;
 
-  private host(): Promise<{ naming: KeyNaming } & VerbServer> {
+  private host(): Promise<{ naming: KeyNaming; keyTables: boolean } & VerbServer> {
     const read = hostCommand();
     this.abilities ??= this.runner
       .run(read)
@@ -455,12 +491,13 @@ export class TmuxClient {
         return {
           naming: keyNamingFor(version),
           guarded: guardsLateLines(version),
+          keyTables: tmuxAtLeast(version, 3, 4),
           serverPid: /^\d+$/.test(pid) ? Number(pid) : null,
         };
       })
       .catch(() => {
         this.abilities = null;
-        return { naming: 'classic' as const, guarded: false, serverPid: null };
+        return { naming: 'classic' as const, guarded: false, keyTables: false, serverPid: null };
       });
     return this.abilities;
   }
