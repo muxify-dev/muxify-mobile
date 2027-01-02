@@ -158,8 +158,8 @@ export function useRouteSession(route: RouteSession | null, shows: RouteShows, s
   return { missing, lookup, hostName, session, topicId, tryAgain };
 }
 
-/** The reconnect's visit to `host`, on the Host's Connection. */
-function sessionVisit(host: Host, say: (line: string) => void): SessionVisit {
+/** A visit to `host` that lists its Sessions, on the Host's Connection: of a reconnect, or of a link that names a Session. */
+export function sessionVisit(host: Host, say: (line: string) => void): SessionVisit {
   return async ({ onHostKey, onSignedIn }) => {
     const sessions = await appConnections().read(
       host,
@@ -170,7 +170,7 @@ function sessionVisit(host: Host, say: (line: string) => void): SessionVisit {
       { onHostKey },
     );
     const names = sessions.map((candidate) => candidate.name);
-    say(`reconnect: ${host.displayName} has ${names.join(', ') || 'no Sessions'}`);
+    say(`${host.displayName} has ${names.join(', ') || 'no Sessions'}`);
     return names;
   };
 }
