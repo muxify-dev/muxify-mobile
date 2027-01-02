@@ -1,6 +1,6 @@
 #!/bin/bash
 # e2e: focus:voice-typing
-# e2e proves: `src/voice/*` `modules/voice-typing/*` `src/composer/composer-panel.tsx` `modules/composer-input/*`
+# e2e proves: `src/voice/*` `modules/voice-typing/*` `src/composer/composer-panel.tsx` `modules/composer-input/*` `src/components/key-row.tsx`
 #
 # Voice typing in the docked Composer, against a sandboxed Muxify on this Mac
 # (see e2e/sandbox.sh). It needs a Host CLI with the `conversation` capability:
@@ -17,6 +17,7 @@
 #   3  Russian speech comes as Russian, and "Heard as" writes the same recording again in another language
 #   4  ✕ throws a recording away and keeps the earlier text
 #   5  silence says "I heard nothing." and keeps the earlier text
+#   6  the microphone in the Key Row opens the Composer over the terminal and listens
 
 [ -n "${MUXIFY_E2E_ROOT:-}" ] || exec bash "$(dirname "$0")/sandbox.sh" bash "$0" "$@"
 
@@ -150,6 +151,16 @@ show 'label="Done"' 10000 || fail "no ✓ while it listens"
 press 'label="Done"'
 show 'label="I heard nothing."' 10000 || fail "silence did not say that it heard nothing"
 draft_is "$before" || fail "the field holds: $(draft)"
+
+echo "== 6  the microphone in the Key Row opens the Composer over the terminal and listens"
+press 'role=button label="Terminal View"' --settle
+show 'role="text-view" editable=true' || fail "no Terminal View"
+agent-device is exists 'id="composer-input"' "${DEVICE_ARGS[@]}" >/dev/null 2>&1 && fail "the Composer was open before the tap"
+press 'label="Voice typing"'
+show 'id="composer-input"' 10000 || fail "the Composer did not open"
+show 'label="Done"' 10000 || fail "the Composer does not listen"
+press 'label="Cancel recording"'
+wait_until 10 "the earlier text" draft_is "$before" || fail "the field holds: $(draft)"
 
 agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 echo "PASS: voice typing writes into the Draft, corrects its language, and goes away with ✕."
