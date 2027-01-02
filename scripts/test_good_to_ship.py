@@ -94,7 +94,7 @@ class GoodToShipTest(unittest.TestCase):
                 # Bob looked before Ann posted, and posts after Ann.
                 bob = Worktree('bbbb', head)
                 self.github.before_post = lambda: self.github.post(
-                    self.ann.sha, 'pending', 'A full run is in progress on mac (run aaaa)')
+                    self.ann.sha, 'pending', 'A full run is in progress (run aaaa)')
                 self.claim(bob)
                 self.assertRefused(3, self.claim, self.ann)
                 self.finish(bob, commit=head)
@@ -102,7 +102,7 @@ class GoodToShipTest(unittest.TestCase):
     def test_the_one_that_loses_on_another_commit_leaves_no_claim(self):
         def later():
             self.github.time += datetime.timedelta(seconds=2)
-            self.github.post('c2' * 20, 'pending', 'A full run is in progress on mac (run aaaa)')
+            self.github.post('c2' * 20, 'pending', 'A full run is in progress (run aaaa)')
             self.github.time -= datetime.timedelta(seconds=2)
         self.github.before_post = later
         self.assertRefused(3, self.claim, self.bob)
