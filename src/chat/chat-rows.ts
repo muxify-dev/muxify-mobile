@@ -25,6 +25,8 @@ export type ChatRow =
   | { kind: 'commandOutput'; key: string; entry: Entry }
   /** A finished background task, as one line. A tap opens its result. */
   | { kind: 'notice'; key: string; entry: Entry; notice: EntryNotice }
+  /** What Claude Code wrote about the work while the user was away: its whole text, in a quiet style. */
+  | { kind: 'recap'; key: string; entry: Entry }
   /** A run of two or more tool rows, closed or open. The members draw as they do alone. */
   | { kind: 'toolGroup'; key: string; members: ToolRow[] }
   /** A Pending Message: a dimmed user bubble with its line under it, such as "Sending…". */
@@ -53,7 +55,8 @@ export function chatRows(
   const lastEntryOfTurn = new Map<number, number>();
   for (const entry of conversation.entries) {
     if (entry.role === 'tool_result' && entry.call !== null) results.set(entry.call, entry);
-    if (conversation.turns?.[entry.turn]?.ended != null) lastEntryOfTurn.set(entry.turn, entry.index);
+    // A recap comes minutes after its turn ended, so the turn line stays above it.
+    if (entry.role !== 'recap' && conversation.turns?.[entry.turn]?.ended != null) lastEntryOfTurn.set(entry.turn, entry.index);
   }
   const calls = new Set(conversation.entries.flatMap((entry) => (entry.role === 'tool_call' && entry.call !== null ? [entry.call] : [])));
   const subagentOf = new Map((conversation.subagents ?? []).map((subagent) => [subagent.thread, subagent]));
@@ -94,6 +97,9 @@ export function chatRows(
         break;
       case 'notice':
         rows.push({ kind: 'notice', key: `entry ${entry.index}`, entry, notice: entry.notice ?? PLAIN_NOTICE });
+        break;
+      case 'recap':
+        rows.push({ kind: 'recap', key: `entry ${entry.index}`, entry });
         break;
       case 'tool_result':
         // Drawn with its call. Alone only when its call is not held (before the first Entry the phone has).
@@ -459,7 +465,8 @@ const NOTHING_ACTIVE: ActiveCounts = { subagents: 0, shells: 0, monitors: 0 };
 
 /**
  * When the Status began, in the Host's clock. A working Status dates from
- * the current turn. Other Statuses date from the last activity.
+ * the current turn. Other Statuses date from the last activity. A recap is
+ * none: Claude Code writes it minutes after the Agent stopped.
  */
 export function statusBeganAt({ status, entries, markers, turns }: Pick<ConversationState, 'status' | 'entries' | 'markers' | 'turns'>, now: number): number {
   if (status === 'working') {
@@ -472,7 +479,7 @@ export function statusBeganAt({ status, entries, markers, turns }: Pick<Conversa
     const at = Date.parse(prompt?.at ?? '');
     return Number.isNaN(at) ? now : at;
   }
-  let latest = Date.parse(entries.at(-1)?.at ?? '');
+  let latest = Date.parse(entries.findLast((entry) => entry.role !== 'recap')?.at ?? '');
   for (const marker of markers) {
     const at = Date.parse(marker.at ?? '');
     if (!Number.isNaN(at) && (Number.isNaN(latest) || at > latest)) latest = at;

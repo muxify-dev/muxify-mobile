@@ -159,6 +159,11 @@ describe('the Status row', () => {
     expect(statusBeganAt({ status, entries, markers: [earlier], turns: {} }, NOW)).toBe(Date.parse('2026-11-28T09:55:00Z'));
     expect(statusBeganAt({ status, entries, markers: [later, earlier], turns: {} }, NOW)).toBe(Date.parse('2026-11-28T09:57:00Z'));
   });
+
+  it('keeps the time when the Agent finished after a recap comes', () => {
+    const entries = [entry(0, { at: '2026-11-28T09:45:00Z' }), entry(1, { role: 'recap', at: '2026-11-28T09:55:00Z' })];
+    expect(statusBeganAt({ status: 'done', entries, markers: [], turns: {} }, NOW)).toBe(Date.parse('2026-11-28T09:45:00Z'));
+  });
 });
 
 it('formats each outcome with the Host duration or the difference between the two times', () => {
@@ -227,6 +232,16 @@ describe('the rows of harness Entries', () => {
     });
     expect(shape(rows)).toEqual(['command', 'commandOutput', 'command', 'notice']);
     expect(rows[3]).toMatchObject({ kind: 'notice', notice });
+  });
+
+  it('draws a recap under the line of the turn it tells about', () => {
+    const rows = chatRows({
+      entries: [entry(0, { role: 'user', turn: 1 }), entry(1, { turn: 1 }), entry(2, { role: 'recap', text: 'The parser is fixed.', turn: 1 })],
+      markers: [],
+      turns: { 1: endedTurn },
+    });
+    expect(shape(rows)).toEqual(['user', 'assistant', 'turn', 'recap']);
+    expect(rows[3]).toMatchObject({ entry: { text: 'The parser is fixed.' } });
   });
 
   it('draws a notice that came without its object as a plain line', () => {

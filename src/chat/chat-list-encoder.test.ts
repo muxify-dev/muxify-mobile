@@ -32,7 +32,7 @@ const entry = (index: number, over: Partial<Entry> = {}): Entry => ({
 const turnEnd = new Date(2026, 11, 3, 18, 27).getTime();
 const endedTurn: EndedTurnSpan = { turn: 1, started: turnEnd - 33_000, ended: turnEnd, durationMs: 32_328, end: 'done' };
 
-/** One Entry or more of each role, so that the rows have all 11 kinds. */
+/** One Entry or more of each role, so that the rows have all 12 kinds. */
 const entries: Entry[] = [
   entry(0, { role: 'user', text: 'Look at https://example.com and http://localhost:3000 please' }),
   entry(1, { text: '# Plan\n\n**Bold** and `code`, with [a link](https://x.dev).\n\n- one\n- two\n\n```ts\nlet a = 1;\n```' }),
@@ -48,13 +48,14 @@ const entries: Entry[] = [
   entry(8, { role: 'command', text: '/compact' }),
   entry(9, { role: 'command_output', text: 'line 1\nline 2\nline 3\nline 4' }),
   entry(10, { role: 'notice', text: 'The task result', notice: { status: 'completed', summary: 'Task done', taskId: null, toolUses: 33, durationMs: 540_000 } }),
-  entry(11, { role: 'user', text: 'A long message', clipped: 20_000, turn: 2 }),
+  entry(11, { role: 'recap', text: 'The plan is done. Next: read https://example.com' }),
+  entry(12, { role: 'user', text: 'A long message', clipped: 20_000, turn: 2 }),
 ];
 
 const conversation = (held: readonly Entry[]): Pick<ConversationState, 'entries' | 'markers' | 'turns' | 'agent'> => ({
   entries: held, markers: [{ before: 8, kind: 'compacted', at: null }], turns: { 1: endedTurn }, agent: 'claude',
 });
-const pending = (id: string, text: string): PendingMessage => ({ id, text, conversation: 'c', from: 12, sent: false, index: null });
+const pending = (id: string, text: string): PendingMessage => ({ id, text, conversation: 'c', from: 13, sent: false, index: null });
 
 /** The rows as the Chat View lists them: grouped, with each open group's members after it. */
 function listed(held: readonly Entry[], waiting: readonly PendingMessage[], open: ReadonlySet<string>): ChatRow[] {
@@ -72,7 +73,7 @@ const first = send(listed(entries, [pending('p1', 'Next step')], firstOpen), fir
 describe('the first batch to a native list', () => {
   it('has every row kind, each with its content', () => {
     expect(first.batch?.rows.map((row) => row.kind)).toEqual([
-      'user', 'assistant', 'toolGroup', 'tool', 'tool', 'thread', 'marker', 'command', 'commandOutput', 'notice', 'turn', 'user', 'pending',
+      'user', 'assistant', 'toolGroup', 'tool', 'tool', 'thread', 'marker', 'command', 'commandOutput', 'notice', 'turn', 'recap', 'user', 'pending',
     ]);
     expect(first.batch?.order.map((stamp) => stamp.key)).toEqual(first.batch?.rows.map((row) => row.key));
   });
@@ -87,7 +88,8 @@ describe('the first batch to a native list', () => {
     expect(rows[5]).toMatchObject({ kind: 'thread', name: 'Agent · Explore', title: 'Explore the repo', trail: '38 tool calls', live: null });
     expect(rows[8]).toMatchObject({ kind: 'commandOutput', text: [{ text: 'line 1\nline 2\nline 3' }], open: false });
     expect(rows[9]).toMatchObject({ kind: 'notice', mark: 'completed', summary: 'Task done', usage: '33 tools · 9 min', open: false });
-    expect(rows[11]).toMatchObject({ kind: 'user', showAll: { entry: 11, label: 'Show all · 20 KB' } });
+    expect(rows[11]).toMatchObject({ kind: 'recap', text: [{ text: '※ Recap  ', marks: ['bold'] }, { text: 'The plan is done. Next: read ' }, { text: 'https://example.com', link: 'https://example.com' }] });
+    expect(rows[12]).toMatchObject({ kind: 'user', showAll: { entry: 12, label: 'Show all · 20 KB' } });
   });
 
   it('is the wire of the fixture that Swift decodes', () => {
@@ -96,13 +98,13 @@ describe('the first batch to a native list', () => {
 });
 
 describe('a later batch', () => {
-  // The Pending Message came as user Entry 12, the Agent answered, and the user opened the notice.
-  const held = [...entries, entry(12, { role: 'user', text: 'Next step', turn: 3 }), entry(13, { text: 'Done.', turn: 3 })];
+  // The Pending Message came as user Entry 13, the Agent answered, and the user opened the notice.
+  const held = [...entries, entry(13, { role: 'user', text: 'Next step', turn: 3 }), entry(14, { text: 'Done.', turn: 3 })];
   const open = new Set([...firstOpen, 'entry 10']);
   const second = send(listed(held, [], open), open, first.sent);
 
   it('carries only the rows that are new or draw differently', () => {
-    expect(second.batch?.rows.map((row) => `${row.key} ${row.kind}`)).toEqual(['entry 10 notice', 'entry 12 user', 'entry 13 assistant']);
+    expect(second.batch?.rows.map((row) => `${row.key} ${row.kind}`)).toEqual(['entry 10 notice', 'entry 13 user', 'entry 14 assistant']);
     expect(second.batch?.rows[0]).toMatchObject({ open: true, body: { text: [{ text: 'The task result' }] } });
   });
 
@@ -111,7 +113,7 @@ describe('a later batch', () => {
     const kept = second.batch!.order.filter(({ key }) => key !== 'entry 10' && revs.has(key));
     expect(kept.every(({ key, rev }) => revs.get(key) === rev)).toBe(true);
     expect(second.batch!.order.map(({ key }) => key)).not.toContain('pending p1');
-    expect(second.batch!.order.slice(-2).map(({ key }) => key)).toEqual(['entry 12', 'entry 13']);
+    expect(second.batch!.order.slice(-2).map(({ key }) => key)).toEqual(['entry 13', 'entry 14']);
   });
 
   it('is the wire of the fixture that Swift decodes', () => {

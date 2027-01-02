@@ -25,7 +25,7 @@ let first = try cache.apply(try RowBatch.decode(fixture("batch-1")))
 do {
   check("the first batch lists every row, in order", first.map(\.key) == [
     "entry 0", "entry 1", "group 2", "entry 2", "entry 4", "entry 6", "marker 8 compacted", "entry 8", "entry 9", "entry 10", "turn 1",
-    "entry 11", "pending p1",
+    "entry 11", "entry 12", "pending p1",
   ])
   check("a user row keeps its link run", first[0].content == .user(TextContent(text: [
     Span(text: "Look at "), Span(text: "https://example.com", link: "https://example.com"), Span(text: " and "),
@@ -54,14 +54,17 @@ do {
   check("a closed output is its first lines", first[8].content == .commandOutput(CommandOutputContent(text: [Span(text: "line 1\nline 2\nline 3")], open: false, showAll: nil)))
   check("a notice has its mark and usage", first[9].content == .notice(NoticeContent(mark: .completed, summary: "Task done", usage: "33 tools · 9 min", open: false, body: nil)))
   check("a turn is its line", first[10].content == .turn(LineContent(text: "Worked 32 s · 18:27")))
-  check("a cut text has Show all", first[11].content == .user(TextContent(text: [Span(text: "A long message")], showAll: ShowAll(entry: 11, label: "Show all · 20 KB"))))
-  check("a Pending Message has its line", first[12].content == .pending(PendingContent(text: "Next step", line: "Sending…")))
+  check("a recap is its words, with its link", first[11].content == .recap(TextContent(text: [
+    Span(text: "※ Recap  ", marks: [.bold]), Span(text: "The plan is done. Next: read "), Span(text: "https://example.com", link: "https://example.com"),
+  ], showAll: nil)))
+  check("a cut text has Show all", first[12].content == .user(TextContent(text: [Span(text: "A long message")], showAll: ShowAll(entry: 12, label: "Show all · 20 KB"))))
+  check("a Pending Message has its line", first[13].content == .pending(PendingContent(text: "Next step", line: "Sending…")))
 }
 
 do {
   let second = try cache.apply(try RowBatch.decode(fixture("batch-2")))
   let before = Dictionary(uniqueKeysWithValues: first.map { ($0.key, $0) })
-  check("a later batch lists the new order", second.map(\.key).suffix(3) == ["entry 11", "entry 12", "entry 13"])
+  check("a later batch lists the new order", second.map(\.key).suffix(3) == ["entry 12", "entry 13", "entry 14"])
   check("a row it does not carry comes from the cache", second[1] == before["entry 1"] && second[0] == before["entry 0"])
   if case .notice(let notice) = second[9].content {
     check("a row with a new rev has its new content", notice.open == true && notice.body?.text == [Span(text: "The task result")])

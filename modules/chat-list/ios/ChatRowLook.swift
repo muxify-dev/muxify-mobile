@@ -32,6 +32,8 @@ struct RowType: Equatable {
   let command: TextStyle
   /// The monospaced text of a tool call, a result, a notice and a command's output.
   let mono: TextStyle
+  /// A recap: prose a step smaller than an answer.
+  let recap: TextStyle
   let line: UIFont
   let name: UIFont
   let summary: UIFont
@@ -66,6 +68,7 @@ struct RowType: Equatable {
     bubble = TextStyle(font: read(.systemFont(ofSize: 16)), lineHeight: readValue(22))
     command = TextStyle(font: read(Self.menlo(14)), lineHeight: readValue(20))
     mono = TextStyle(font: read(Self.menlo(12)), lineHeight: readValue(17))
+    recap = TextStyle(font: read(.systemFont(ofSize: 14)), lineHeight: readValue(20))
     line = head(.systemFont(ofSize: 12), .caption1)
     name = head(.systemFont(ofSize: 14, weight: .semibold), .subheadline)
     summary = head(.systemFont(ofSize: 13), .footnote)
@@ -279,6 +282,20 @@ enum RowLook {
         y += bodyGap
         return place(body, color: palette.foreground, x: inner.minX, y: y, width: inner.width, in: &d, palette: palette, type: type)
       }
+    case .recap(let recap):
+      d.id = "chat-recap"
+      let inner = width - assistantPadding.left - assistantPadding.right
+      var style = type.recap
+      style.color = palette.dim
+      let text = attributed(recap.text, style, palette: palette)
+      let rect = CGRect(x: assistantPadding.left, y: assistantPadding.top, width: inner,
+                        height: TextMeasure.fit(text, maxWidth: inner, fill: true).height)
+      d.pieces.append(Placed(rect: rect, piece: .text(text)))
+      var y = rect.maxY
+      if let showAll = recap.showAll {
+        y = place(showAll, x: rect.minX, y: y + bubbleGap, width: inner, in: &d, palette: palette, type: type)
+      }
+      d.height = y + assistantPadding.bottom
     case .thread(let thread):
       let items: [Head.Item?] = [
         .symbol("person.2", pointSize: type.headValue(11), box: CGSize(width: type.headValue(14), height: type.headValue(12)), palette.dim),
