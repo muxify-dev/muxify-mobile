@@ -29,7 +29,7 @@ describe('gripActionSlots', () => {
 
   it('offers each action once with a title and a symbol', () => {
     expect(Object.keys(GRIP_ACTIONS)).toEqual([
-      'go-to', 'compose', 'options', 'quick-actions', 'keyboard', 'title-sheet', 'home',
+      'go-to', 'compose', 'dictate', 'options', 'quick-actions', 'keyboard', 'title-sheet', 'home',
       'split-right', 'split-down', 'new-window', 'new-window-in', 'zoom-pane', 'paste', 'copy-pane', 'chat-view',
     ]);
   });

@@ -38,7 +38,9 @@ import { threadRoute } from '@/navigation/chat-thread-route';
 import { EdgeGrip } from '@/components/edge-grip';
 import { LayoutMap, type LayoutMapPresentation } from '@/components/layout-map';
 import { OptionsSheet } from '@/components/options-sheet';
+import { busy } from '@/composer/composer';
 import { ComposerPanel } from '@/composer/composer-panel';
+import { voiceTyping } from '@/voice/device-voice';
 import type { ComposerInputRef } from '@/composer/native-input';
 import { stageFile } from '@/composer/staging';
 import { PickerSheet, type PreviewCard, type SheetAction } from '@/components/picker-sheet';
@@ -1061,6 +1063,17 @@ export default function TerminalScreen() {
     setComposerOpen((open) => !open);
   }, [attach, askKeyboardAgain, chatShown, composerOpen]);
 
+  /**
+   * Opens the Composer, when it is closed, and listens there. Speech goes into the Composer and never straight into the
+   * Pane: its first words still change, and a program would get each change as keys.
+   */
+  const dictate = useCallback(() => {
+    if (!attach || !activePaneId) return;
+    if (!composerShown) toggleComposer();
+    // A Draft that uploads takes no text.
+    if (!busy(attach.composer.draft(activePaneId))) void voiceTyping.tap(attach.composer, activePaneId);
+  }, [attach, activePaneId, composerShown, toggleComposer]);
+
   /** Puts the active Pane back at the live bottom, and the indicator with it. */
   const jumpToLatest = useCallback(() => {
     carriedLines.current = 0;
@@ -1458,6 +1471,7 @@ export default function TerminalScreen() {
     ...NO_GRIP_ACTIONS,
     'go-to': openGoTo,
     compose: optionRun(paneCatalog, 'compose'),
+    dictate: attach && activePaneId ? dictate : undefined,
     options: () => setOptionsOpen(true),
     keyboard: optionRun(paneCatalog, 'keyboard'),
     'title-sheet': openTitleSheet,
@@ -1967,6 +1981,7 @@ export default function TerminalScreen() {
           onKey={pressKey}
           onSymbol={pressSymbol}
           onPanes={hidePanesPicker ? undefined : openPanes}
+          onDictate={attach && activePaneId && !sheetOpen ? dictate : undefined}
           onKeyboard={toggleKeyboard}
           keyboardVisible={plan.keyboardShown}
           keysDisabled={(!open && !moving) || composerOpen || sheetOpen || !screenFocused}
