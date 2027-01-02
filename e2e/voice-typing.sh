@@ -10,7 +10,7 @@
 #
 # The Mac's `say` makes the speech, and the Debug app hears that file in place of
 # the microphone (Microphone.swift). The recognizer and its files are the real
-# ones: the first run on a simulator downloads 71 MB through the app.
+# ones: the first run on a simulator downloads 107 MB through the app.
 #
 #   1  the microphone stays in its place while the round button changes
 #   2  speech comes into the field after the text that is there, with ✓ in the place of the microphone
@@ -43,7 +43,7 @@ fail() { echo "FAIL: $*"; agent-device close "${DEVICE_ARGS[@]}" >/dev/null 2>&1
 
 # A file moves into the folder only when it arrived whole, and the line goes after the last one.
 downloaded() {
-  [ "$(ls "$DOCUMENTS/../Library/Application Support/VoiceTyping" 2>/dev/null | wc -l)" -eq 4 ] || return 1
+  [ "$(ls "$DOCUMENTS/../Library/Application Support/VoiceTyping" 2>/dev/null | wc -l)" -eq 5 ] || return 1
   agent-device snapshot --json "${DEVICE_ARGS[@]}" >"$SNAPSHOT" 2>/dev/null && ! grep -q "Downloading voice typing" "$SNAPSHOT"
 }
 show() { agent-device wait "$1" "${2:-15000}" "${DEVICE_ARGS[@]}" >/dev/null 2>&1; }

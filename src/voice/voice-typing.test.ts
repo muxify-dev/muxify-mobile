@@ -101,9 +101,9 @@ it('drops a new text that comes after the user sent the old one', async () => {
 });
 
 it('offers the download first, and does not record until the next tap', async () => {
-  const { voice, drafts, engine } = setUp({ missing: 71_000_000 });
+  const { voice, drafts, engine } = setUp({ missing: 107_000_000 });
   await voice.tap(drafts, '%1');
-  expect(voice.state()).toMatchObject({ kind: 'offer', bytes: 71_000_000 });
+  expect(voice.state()).toMatchObject({ kind: 'offer', bytes: 107_000_000 });
   await voice.download();
   expect(voice.state().kind).toBe('idle');
   expect(engine.start).not.toHaveBeenCalled();

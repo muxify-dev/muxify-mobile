@@ -6,20 +6,29 @@ final class VoiceModels {
   static let languages = ["ru", "en", "es"]
 
   let detector: SpokenLanguageDetector
-  private let russianEnglish: TinyASRModel
+  private let russian: TinyASRModel
+  private let english: TinyASRModel
   private let spanish: TinyASRModel
 
   init() throws {
     let voiceDetector = try VoiceFiles.unpacked(VoiceFiles.voiceDetector)
     detector = try SpokenLanguageDetector(
       model: VoiceFiles.unpacked(VoiceFiles.languageDetector), voiceDetector: voiceDetector)
-    russianEnglish = try TinyASRModel(
-      recognizer: VoiceFiles.unpacked(VoiceFiles.russianEnglish), voiceDetector: voiceDetector, threadCount: 2)
-    spanish = try TinyASRModel(
-      recognizer: VoiceFiles.unpacked(VoiceFiles.spanish), voiceDetector: voiceDetector, threadCount: 2)
+    func recognizer(_ file: VoiceFile) throws -> TinyASRModel {
+      try TinyASRModel(recognizer: VoiceFiles.unpacked(file), voiceDetector: voiceDetector, threadCount: 2)
+    }
+    russian = try recognizer(VoiceFiles.russian)
+    english = try recognizer(VoiceFiles.english)
+    spanish = try recognizer(VoiceFiles.spanish)
   }
 
-  func recognizer(for language: String) -> TinyASRModel { language == "es" ? spanish : russianEnglish }
+  func recognizer(for language: String) -> TinyASRModel {
+    switch language {
+    case "ru": russian
+    case "en": english
+    default: spanish
+    }
+  }
 }
 
 /// One recording and its text. It keeps the sound in memory until it is forgotten, so that the same words can be

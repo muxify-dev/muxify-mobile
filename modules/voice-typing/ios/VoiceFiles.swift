@@ -11,9 +11,13 @@ struct VoiceFile {
 /// TinyASR's published files. They stay packed on disk, as published, so their hashes stay true. Each load unpacks
 /// them into memory.
 enum VoiceFiles {
-  static let russianEnglish = VoiceFile(
+  /// Writes English words in Russian speech too.
+  static let russian = VoiceFile(
     name: "en-ru-uk.tzf.gz", byteCount: 33_400_935,
     sha256: "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53")
+  static let english = VoiceFile(
+    name: "en.tzf.gz", byteCount: 35_370_459,
+    sha256: "90099a89382206519d84202a902d818cac6779187932e2b1f4571c48ba314574")
   static let spanish = VoiceFile(
     name: "en-es-it-pt.tzf.gz", byteCount: 32_201_841,
     sha256: "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20")
@@ -23,11 +27,11 @@ enum VoiceFiles {
   static let languageDetector = VoiceFile(
     name: "tinylid.bin.gz", byteCount: 3_877_996,
     sha256: "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876")
-  static let all = [russianEnglish, spanish, voiceDetector, languageDetector]
+  static let all = [russian, english, spanish, voiceDetector, languageDetector]
 
   /// Pinned to one revision, so the hashes stay true.
   private static let source = URL(
-    string: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models")!
+    string: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/c9188f4fb1fc75333a4e3141d91e841c4d7965c9/models")!
 
   static let directory = URL.applicationSupportDirectory.appending(path: "VoiceTyping")
 

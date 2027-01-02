@@ -13,7 +13,7 @@ Suites: `chat-view` `chat-stop` `chat-composer-focus` `chat-view-keys` `chat-app
 - `approvals` shows Claude Code and Codex Approvals as cards and answers the hook (`chat-approvals`).
 - `adapter` shows an Agent that brings its own Chat Adapter (`chat-adapter`).
 - `sub-agents` counts working sub-agents and lists them in a sheet (`sub-agents`).
-- `voice-typing` speaks into the docked Composer with a file in place of the microphone, corrects the language with Heard as, and throws a recording away (`voice-typing`). The first run on a simulator downloads 71 MB. The suite cannot prove the real microphone, a call that takes it, or the speed of an iPhone: those need a device. Jest proves each state of it with no simulator (`src/voice/voice-typing.test.ts`).
+- `voice-typing` speaks into the docked Composer with a file in place of the microphone, corrects the language with Heard as, and throws a recording away (`voice-typing`). The first run on a simulator downloads 107 MB. The suite cannot prove the real microphone, a call that takes it, or the speed of an iPhone: those need a device. Jest proves each state of it with no simulator (`src/voice/voice-typing.test.ts`).
 - `feed` and `composer` prove the Conversation Feed and the Composer's uploads, with no simulator (`jest:conversation-feed`, `jest:composer`).
 
 ## How to get to it (user POV)
