@@ -36,7 +36,13 @@ export type Key =
       /** A Composer Send, which presses Enter after the paste. Null for a plain paste. */
       readonly message: MessageId | null;
     }
-  | { readonly kind: 'clear' };
+  | { readonly kind: 'clear' }
+  /**
+   * The keys of one tmux binding, such as `C-b` and `c`, by tmux's names. tmux
+   * looks them up in its key tables. One Batch, so that no key of another
+   * Client comes between them, and never typed again after a break.
+   */
+  | { readonly kind: 'binding'; readonly keys: readonly string[] };
 
 /** A Key that waits, with the time of its first byte. */
 export type Typed = Key & { readonly typedAt: number };

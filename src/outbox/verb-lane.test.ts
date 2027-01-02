@@ -237,6 +237,7 @@ function createVerbGuard(options: { say: (line: string) => void; onRefused: (err
 
 const NO_KEYS = {
   deliver: () => new Promise<never>(() => {}),
+  bind: () => new Promise<never>(() => {}),
   readMark: () => new Promise<never>(() => {}),
   burn: () => new Promise<never>(() => {}),
 };

@@ -647,6 +647,36 @@ export function deliverCommands(
   ];
 }
 
+/**
+ * The line that runs one Batch of a binding. `-K` looks the keys up in tmux's
+ * key tables, as for a Client with a terminal.
+ *
+ * `-K` has no target: it types into the active Pane. So the line has none
+ * either, its formats are of that Pane, and tmux types nothing while it is
+ * another Pane than the one the keys were typed for. The Seq and the mark come
+ * before the keys, because a binding can close the Pane that keeps them.
+ */
+export function bindCommand(paneId: string, keys: readonly string[], seq: Seq, option: string): TmuxArgv {
+  const mark = renderControlCommand(paneMarkCommand(paneId, option).argv);
+  const run = [
+    renderControlCommand(['set-option', '-p', '-t', paneId, option, String(seq)]),
+    mark,
+    renderControlCommand(['send-keys', '-K', '--', ...keys]),
+  ].join(' ; ');
+  return ['if-shell', '-F', `#{&&:#{==:#{pane_id},${paneId}},${optionBelow(option, seq)}}`, run, mark];
+}
+
+/** Where this Client is: its active Pane, and how many modes cover it. Run it on the line after `bindCommand`. */
+export function landingCommand(): TmuxRead {
+  return read('landing', ['display-message', '-p'], '#{pane_id} #{pane_in_mode}');
+}
+
+/** The options that say how this Client's Session reads keys, in the order that the native key reader takes them. */
+export function keyOptionsCommand(): TmuxRead {
+  return read('key-options', ['display-message', '-p'],
+    '#{prefix} #{prefix2} #{prefix-timeout} #{repeat-time} #{initial-repeat-time} #{key-table}');
+}
+
 /** Raises a Pane's Seq and types nothing, so a late line with that Seq is refused. */
 export function burnSeqCommand(paneId: string, seq: Seq, option: string, guarded: boolean): TmuxArgv {
   const record = ['set-option', '-p', '-t', paneId, option, String(seq)];

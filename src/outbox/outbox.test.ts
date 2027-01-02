@@ -318,6 +318,7 @@ describe('the verb Deadline', () => {
     const all = createLanes({ now: clock.now, clock, ttlMs: 30_000, onNotices: () => {}, onMessage: () => {}, onCleared: () => {}, say: () => {}, sayVerb: () => {}, onRefused: () => {} });
     all.connected({
       deliver: async () => mark,
+      bind: async () => ({ result: mark, landing: null }),
       readMark: async () => mark,
       burn: async () => 'gone',
       verbServer: async () => ({ guarded: true, serverPid: 7 }),
@@ -370,6 +371,7 @@ describe('the verb Deadline', () => {
 describe('one Lane for each Target', () => {
   const link = (over: Partial<OutboxLink> = {}): OutboxLink => ({
     deliver: async () => ({ serverPid: 1, panePid: 2, program: 'zsh', ack: 1 as Seq, refusesCopies: true }),
+    bind: async () => ({ result: 'gone', landing: null }),
     readMark: async () => ({ serverPid: 1, panePid: 2, program: 'zsh', ack: null, refusesCopies: true }),
     burn: async () => 'gone',
     verbServer: async () => ({ guarded: true, serverPid: 7 }),

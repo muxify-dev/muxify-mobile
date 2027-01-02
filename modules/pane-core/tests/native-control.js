@@ -22,6 +22,11 @@ exports.createPaneKeys = () => {
   return { step: (request) => native.step(keys, request) };
 };
 
+exports.createPaneBindings = () => {
+  const bindings = native.create();
+  return { step: (request) => native.step(bindings, 'bindings:' + request) };
+};
+
 exports.createPaneLink = () => {
   const handle = native.create();
   return { handle, step: (previous, request) => native.step(handle, request, previous.handle) };

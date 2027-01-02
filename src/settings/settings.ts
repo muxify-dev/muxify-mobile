@@ -80,6 +80,12 @@ export interface Settings {
    * do nothing, so it is off by default.
    */
   pressHaptic: boolean;
+  /**
+   * The toggle of tmux key bindings on the phone: whether the prefix and the
+   * bound keys go through the Host's tmux key tables. Off, every key goes to
+   * the program. Off by default until the feature is done.
+   */
+  tmuxKeyBindings: boolean;
   chooserListPreferences?: Readonly<Record<string, ChooserLists>>;
   /** The Keyboard Shortcuts the user changed. The rest keep their defaults. */
   keyboardShortcuts?: KeyboardShortcuts;
@@ -183,6 +189,7 @@ export const DEFAULT_SETTINGS: Settings = {
   openInChatView: false,
   scrollLogging: false,
   pressHaptic: false,
+  tmuxKeyBindings: false,
 };
 
 /** Keeps a font size inside what the Surface will accept. */
@@ -266,6 +273,7 @@ export function parseSettings(raw: unknown): Settings {
   const hide = record.hidePanesPicker;
   const scrollLogging = record.scrollLogging;
   const pressHaptic = record.pressHaptic;
+  const tmuxKeyBindings = record.tmuxKeyBindings;
   // A file from before the setting had this name keeps the user's choice: on, the Chat View was the Agent's view.
   const openInChatView = record.openInChatView ?? record.chatView;
 
@@ -299,5 +307,6 @@ export function parseSettings(raw: unknown): Settings {
     openInChatView: typeof openInChatView === 'boolean' ? openInChatView : DEFAULT_SETTINGS.openInChatView,
     scrollLogging: typeof scrollLogging === 'boolean' ? scrollLogging : DEFAULT_SETTINGS.scrollLogging,
     pressHaptic: typeof pressHaptic === 'boolean' ? pressHaptic : DEFAULT_SETTINGS.pressHaptic,
+    tmuxKeyBindings: typeof tmuxKeyBindings === 'boolean' ? tmuxKeyBindings : DEFAULT_SETTINGS.tmuxKeyBindings,
   };
 }

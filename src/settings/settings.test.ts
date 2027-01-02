@@ -42,6 +42,7 @@ describe('parseSettings', () => {
         openInChatView: true,
         scrollLogging: true,
         pressHaptic: true,
+        tmuxKeyBindings: true,
       }),
     ).toEqual({
       fontSize: 14,
@@ -56,6 +57,7 @@ describe('parseSettings', () => {
       openInChatView: true,
       scrollLogging: true,
       pressHaptic: true,
+      tmuxKeyBindings: true,
     });
   });
 
@@ -142,6 +144,7 @@ describe('parseSettings', () => {
         openInChatView: 'yes',
         scrollLogging: 'yes',
         pressHaptic: 1,
+        tmuxKeyBindings: 'on',
       }),
     ).toEqual({
       fontSize: 13,
@@ -156,6 +159,7 @@ describe('parseSettings', () => {
       openInChatView: false,
       scrollLogging: false,
       pressHaptic: false,
+      tmuxKeyBindings: false,
     });
   });
 

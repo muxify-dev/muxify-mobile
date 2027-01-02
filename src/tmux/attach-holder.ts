@@ -59,6 +59,8 @@ export interface AttachHolder {
   lifecycleChanged(phase: LifecyclePhase): void;
   /** The Theme in use, given to the Attach held now and to every one opened after. */
   coloursChanged(colours: PaneColours): void;
+  /** The toggle of tmux key bindings, given to the Attach held now and to every one opened after. */
+  keyBindingsChanged(on: boolean): void;
 }
 
 /**
@@ -80,7 +82,7 @@ export interface AttachHolder {
  * stops being in use, the Attach held now is told once (ADR 0039).
  */
 export function createAttachHolder(
-  open: (request: Pick<AttachRequest, 'host' | 'destination' | 'zoomed' | 'keyboard'> & { tappedAt?: number; colours: PaneColours | null }) => Attach,
+  open: (request: Pick<AttachRequest, 'host' | 'destination' | 'zoomed' | 'keyboard'> & { tappedAt?: number; colours: PaneColours | null; keyBindings: boolean }) => Attach,
   lastPlace: Pick<HostStore, 'forgetLastPlace'>,
   log: Log = silentLog,
   subscribeKeyboard?: SubscribeKeyboard,
@@ -91,6 +93,7 @@ export function createAttachHolder(
   let pendingClose: Promise<void> | null = null;
   let disconnecting: Promise<void> | null = null;
   let colours: PaneColours | null = null;
+  let keyBindings = false;
   const listeners = new Set<(attach: Attach | null) => void>();
   const say = speakingAs(log, 'holder');
 
@@ -190,7 +193,7 @@ export function createAttachHolder(
       if (mine !== revision) throw new Error('The Attach was disconnected before the Session opened.');
       if (request.isCurrent && !request.isCurrent()) throw new Error('This Session request is no longer current.');
       if (signal) requireCurrent(signal);
-      const next = open({ tappedAt: origin?.tappedAt, host: request.host, destination: request.destination, zoomed: request.zoomed, keyboard: request.keyboard, colours });
+      const next = open({ tappedAt: origin?.tappedAt, host: request.host, destination: request.destination, zoomed: request.zoomed, keyboard: request.keyboard, colours, keyBindings });
       current = next;
       publish();
       confirm(next);
@@ -239,6 +242,11 @@ export function createAttachHolder(
     coloursChanged(next: PaneColours): void {
       colours = next;
       current?.coloursChanged(next);
+    },
+
+    keyBindingsChanged(on: boolean): void {
+      keyBindings = on;
+      current?.keyBindingsChanged(on);
     },
   };
   return holder;

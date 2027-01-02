@@ -48,6 +48,10 @@ private final class PaneKeys: SharedObject {
   var stream = KeyStream()
 }
 
+private final class PaneBindings: SharedObject {
+  var stream = BindingStream()
+}
+
 private final class PaneLink: SharedObject {
   var stream = LinkStream()
 }
@@ -95,6 +99,12 @@ public final class PaneCoreModule: Module {
       Constructor { PaneKeys() }
       Function("step") { (keys: PaneKeys, request: String) throws -> String in
         try keys.stream.step(request)
+      }
+    }
+    Class(PaneBindings.self) {
+      Constructor { PaneBindings() }
+      Function("step") { (bindings: PaneBindings, request: String) throws -> String in
+        try bindings.stream.step(request)
       }
     }
     Class(ControlParser.self) {

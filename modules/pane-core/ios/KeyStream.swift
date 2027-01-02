@@ -10,6 +10,10 @@ struct KeyStream {
 
   enum Invalid: Error { case event }
 
+  /// A binding goes through the Lane as one key with this in front. The Lane knows no such key, so it takes it for a
+  /// risky one and never types it again after a break. No name of a tmux key has a space.
+  private static let bindingMark = "-K "
+
   mutating func step(_ request: String) throws -> String {
     guard let record = try JSONSerialization.jsonObject(with: Data(request.utf8)) as? Record,
           let raw = record["paneId"] as? String, let id = PaneID(rawValue: raw), pane == nil || pane == id,
@@ -70,6 +74,9 @@ struct KeyStream {
       guard let text = record["text"] as? String else { throw Invalid.event }
       if let id = record["message"] as? String { return .message(id: id, text: text) }
       return .paste(text)
+    case "binding":
+      guard let keys = record["keys"] as? [String], !keys.isEmpty else { throw Invalid.event }
+      return .key(bindingMark + keys.joined(separator: " "), modifiers: nil)
     case "key":
       if let key = record["key"] as? String { return .key(key, modifiers: nil) }
       guard let press = record["key"] as? Record, let key = press["key"] as? String else { throw Invalid.event }
@@ -89,6 +96,8 @@ struct KeyStream {
     case .gesture(let bytes): return ["kind": "text", "bytes": bytes, "gesture": true]
     case .paste(let text): return ["kind": "paste", "text": text, "message": NSNull()]
     case .message(let id, let text): return ["kind": "paste", "text": text, "message": id]
+    case .key(let name, nil) where name.hasPrefix(bindingMark):
+      return ["kind": "binding", "keys": name.dropFirst(bindingMark.count).components(separatedBy: " ")]
     case .key(let name, nil): return ["kind": "key", "key": name]
     case .key(let name, let flags?):
       let press: Record = ["key": name, "ctrl": flags.contains(.control), "alt": flags.contains(.option), "shift": flags.contains(.shift)]

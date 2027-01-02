@@ -222,6 +222,8 @@ export default function SettingsScreen() {
             <Text modifiers={[font({ textStyle: 'footnote' }), foregroundColor(palette.sectionHeader)]}>
               A phone is too narrow to read two Panes side by side, so a split Session arrives
               with one Pane filling the Window. The Panes sheet turns it off per Session.
+              With tmux key bindings, the prefix and the other keys that the Host&apos;s tmux binds run
+              their tmux command. Copy mode, menus and lists do not show yet.
             </Text>
           }
           modifiers={[listRowBackground(palette.rowSurface)]}>
@@ -229,6 +231,12 @@ export default function SettingsScreen() {
             label="Zoom multipane windows"
             isOn={value.zoomMultipaneWindows}
             onIsOnChange={(on) => update({ zoomMultipaneWindows: on })}
+            modifiers={[tint(palette.controlAccent)]}
+          />
+          <Toggle
+            label="tmux key bindings"
+            isOn={value.tmuxKeyBindings}
+            onIsOnChange={(on) => update({ tmuxKeyBindings: on })}
             modifiers={[tint(palette.controlAccent)]}
           />
         </Section>

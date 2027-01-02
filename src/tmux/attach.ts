@@ -38,6 +38,7 @@ export interface SessionDestination {
 }
 export interface AttachedTopic { id: TopicId; view: TopicView }
 
+import { createKeyReader, type Landing } from './key-bindings';
 import { createClientSizing, type ClientSizing } from './client-sizing';
 import { shellQuote, type PaneColours, type PaneDirection } from './commands';
 import {
@@ -141,6 +142,9 @@ export const BUSY = 'Waiting for tmux to answer.';
 
 /** The parts of the state that belong to the active Pane. See paneFacts. */
 type PaneFacts = Pick<AttachState, 'scrolled' | 'mouseTracking' | 'rowInSight' | 'alternate'>;
+
+/** An `%exit` this soon after a binding comes from the binding. */
+const BINDING_EXIT_MS = 1000;
 
 /** A Pane no view has said anything about. */
 const UNREAD_PANE: PaneFacts = { scrolled: null, mouseTracking: false, rowInSight: null, alternate: false };
@@ -442,6 +446,8 @@ export interface Attach {
   lifecycleChanged(phase: LifecyclePhase): void;
   /** The Theme in use changed. Every Pane of the Session is told its new colours. */
   coloursChanged(colours: PaneColours): void;
+  /** Whether the prefix and the bound keys go through the Host's tmux key tables. Off until this says so. */
+  keyBindingsChanged(on: boolean): void;
 
   /** Ends it on purpose. Nothing fires afterwards. */
   close(): Promise<void>;
@@ -475,6 +481,8 @@ export interface AttachOptions {
   keyboard?: KeyboardIntent;
   /** The Theme's colours, for the Panes to report. Null reports nothing until coloursChanged. */
   colours?: PaneColours | null;
+  /** Whether the bound keys go through the Host's tmux key tables, until keyBindingsChanged says otherwise. */
+  keyBindings?: boolean;
   openConnection: OpenConnection;
   /** The Host door that the say Lane of the Host's Outbox sends a Say through. Without it, the Attach cannot say to an Agent. */
   sayDoor?: SayDoor;
@@ -704,6 +712,7 @@ export function openAttach(options: AttachOptions): Attach {
     },
     // A Surface that shows the Scrollback shows lines that are gone now.
     onCleared: (paneId) => views.get(paneId)?.jumpToLatest(),
+    onBound: bindingEnded,
     say: speakingAs(log, 'outbox'),
     sayVerb: speakingAs(log, 'verbs'),
     onRefused: raiseTrouble,
@@ -762,8 +771,7 @@ export function openAttach(options: AttachOptions): Attach {
     if (effect.kind === 'stay') return stayOn(effect.paneId);
     if (effect.kind === 'send') {
       say(`${effect.keys.length} keys typed while the Pane was made go to ${effect.paneId}`);
-      const lane = lanes.keys(effect.paneId);
-      for (const key of effect.keys) replay(lane, key);
+      for (const key of effect.keys) route(key, effect.paneId);
       return;
     }
     say(`${effect.keys.length} keys typed for a Pane that was not made wait in ${effect.paneId}`);
@@ -917,7 +925,74 @@ export function openAttach(options: AttachOptions): Attach {
    */
   function typedKey(key: Key, addressed: string): void {
     if (makes.front !== null) holding({ kind: 'typed', key, at: clock.now() });
-    else replay(lanes.keys(addressed), key);
+    else route(key, addressed);
+  }
+
+  const keyReader = createKeyReader();
+  let keyBindings = options.keyBindings ?? false;
+  /** The keys typed while a binding runs. They are for the Pane that it leaves active, which only tmux knows. */
+  let following: Key[] | null = null;
+  /** When the last binding ended. tmux can answer its last read just before the `%exit` of a detach. */
+  let boundAt = -Infinity;
+  /** The Pane that a binding left active, until the Topology has it. `from` is the active Pane it had at that time. */
+  let landed: { readonly paneId: string; readonly from: string | undefined } | null = null;
+
+  /** Gives a key to tmux when the Host's key tables bind it, and to the program in the Pane when they do not. */
+  function route(key: Key, paneId: string): void {
+    if (following !== null) {
+      following.push(key);
+      return;
+    }
+    const lane = lanes.keys(paneId);
+    if (!keyBindings || !client) return replay(lane, key);
+    const reading = keyReader.read(key, paneId, clock.now());
+    switch (reading.kind) {
+      case 'plain':
+        return replay(lane, key);
+      case 'waits':
+        // tmux does not say when a binding changes. The answer comes before a human types the next key.
+        return readKeyTables();
+      case 'screen':
+        return raiseTrouble('Muxify Mobile does not show the menus, lists and prompts of tmux yet.', true);
+      case 'binding':
+        say(`a tmux binding runs in ${paneId}`);
+        following = [];
+        lane.bind(reading.keys);
+    }
+  }
+
+  function bindingEnded(paneId: string, landing: Landing | null): void {
+    boundAt = clock.now();
+    const active = state.topology.activePane?.id;
+    if (landing && landing.paneId !== active) landed = { paneId: landing.paneId, from: active };
+    if (landing?.inMode) {
+      raiseTrouble('A tmux mode, such as copy mode, covers this Pane. Muxify Mobile does not show it yet. Press q to leave it.', true);
+    }
+    releaseFollowing(landing?.paneId ?? paneId);
+  }
+
+  function releaseFollowing(paneId: string): void {
+    const keys = following ?? [];
+    following = null;
+    for (const key of keys) route(key, paneId);
+  }
+
+  function readKeyTables(): void {
+    const current = client;
+    if (!keyBindings || !current) return;
+    background(generation, async () => {
+      const tables = await current.keyTables();
+      if (current !== client) return;
+      if (tables) keyReader.load(tables);
+      else say('this tmux has no key tables for a control client: every key goes to the program');
+    });
+  }
+
+  /** The active Pane as tmux has it, also while the Topology is still to hear of it. */
+  function activePaneId(): string | undefined {
+    const active = state.topology.activePane?.id;
+    if (landed && landed.from !== active) landed = null;
+    return landed?.paneId ?? active;
   }
 
   /**
@@ -931,7 +1006,7 @@ export function openAttach(options: AttachOptions): Attach {
    */
   function inputFor(paneId: string): Pick<PaneInput, 'type' | 'press'> {
     const own = lanes.keys(paneId);
-    const addressed = () => state.topology.activePane?.id ?? paneId;
+    const addressed = () => activePaneId() ?? paneId;
     return {
       type: (bytes, gesture = false) => {
         if (gesture) own.type(bytes, true);
@@ -1567,6 +1642,8 @@ export function openAttach(options: AttachOptions): Attach {
                 cancelPick();
               }
               topology?.attachedTo(currentSessionTarget());
+              // The options that read keys are of a Session.
+              readKeyTables();
               if (pendingSwitch?.destination.sessionName === event.name && pendingSwitch.confirmed === null) {
                 acceptDestination(pendingSwitch.destination);
                 pendingSwitch.confirmed = { sessionId: event.session, revision: sessionRevision };
@@ -1594,7 +1671,11 @@ export function openAttach(options: AttachOptions): Attach {
           // into a suspended app costs the Host a Connection nothing draws.
           // A `local` close is this Attach's own, made by whatever already said why it ended.
           onClosed: (detail, cause) => {
-            if (cause !== 'local') ended(mine, reasonForClosure(cause, detail));
+            if (cause === 'local') return;
+            // tmux says the same for a detach and for a Session that ended. After a key of the user, the Session can still run.
+            ended(mine, cause === 'exit' && (following !== null || clock.now() - boundAt < BINDING_EXIT_MS)
+              ? { kind: 'user-closed', detail: `A tmux key binding, such as detach, disconnected the phone from ${state.sessionName}.` }
+              : reasonForClosure(cause, detail));
           },
         },
       );
@@ -1719,6 +1800,7 @@ export function openAttach(options: AttachOptions): Attach {
       // only when tmux did not run it.
       // A reconnect can find a different Host. Do not replay a Lane until the user accepts its key.
       if (!state.keyChanged) lanes.connected(client);
+      readKeyTables();
       const server = client.verbServer();
       void server.then(({ guarded, serverPid: pid }) => {
         if (!stale(mine)) serverPid = pid;
@@ -1835,6 +1917,9 @@ export function openAttach(options: AttachOptions): Attach {
     connection = null;
     control = null;
     client = null;
+    keyReader.forget();
+    landed = null;
+    if (following) releaseFollowing(state.topology.activePane?.id ?? '');
     coloured = new Set();
     ownFocus = [];
     if (currentSessionId !== null) lastSessionId = currentSessionId;
@@ -2647,6 +2732,13 @@ export function openAttach(options: AttachOptions): Attach {
       reportColours();
     },
 
+    keyBindingsChanged(on: boolean): void {
+      if (keyBindings === on) return;
+      keyBindings = on;
+      keyReader.forget();
+      readKeyTables();
+    },
+
     async close(): Promise<void> {
       if (closed) return;
       say('closed on purpose');
@@ -2691,6 +2783,9 @@ function replay(input: PaneInput, key: Key): void {
       return;
     case 'clear':
       input.clear();
+      return;
+    case 'binding':
+      input.bind(key.keys);
       return;
   }
 }

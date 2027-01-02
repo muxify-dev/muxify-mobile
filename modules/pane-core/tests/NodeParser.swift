@@ -7,6 +7,7 @@ private final class Parser {
   var paneSwitch = SwitchStream()
   lazy var animation = SwitchAnimation()
   var keys = KeyStream()
+  var bindings = BindingStream()
   var link = LinkStream()
 }
 
@@ -97,6 +98,8 @@ public func register(_ env: napi_env, _ exports: napi_value) -> napi_value {
         }
         let frame = try JSONDecoder().decode(Frame.self, from: Data(request.dropFirst(6).utf8))
         json = parser.animation.frame(frame.elapsedMs, frame.columns, frame.rows, frame.reduceMotion)
+      } else if request.hasPrefix("bindings:") {
+        json = try parser.bindings.step(String(request.dropFirst(9)))
       } else if request.hasPrefix("size:") {
         json = try parser.size.step(String(request.dropFirst(5)))
       } else {
