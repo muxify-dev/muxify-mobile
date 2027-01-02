@@ -22,6 +22,7 @@ function fakeHost() {
 
   const transport: TmuxTransport = {
     exec: () => Promise.reject(new Error('the Control Connection does not exec')),
+    openTerminal: () => Promise.reject(new Error('not in this test')),
     openControl(command, channelEvents): Promise<ControlChannel> {
       attachCommand = command;
       events = channelEvents;
@@ -162,6 +163,7 @@ describe('opening a Control Connection', () => {
   it('does not open when the channel closes while it opens, and the open then fails', async () => {
     const transport: TmuxTransport = {
       exec: () => Promise.reject(new Error('the Control Connection does not exec')),
+      openTerminal: () => Promise.reject(new Error('not in this test')),
       openControl: (_command, events) => {
         events.onClosed(undefined);
         return Promise.reject(new Error('the shell did not open'));
@@ -181,6 +183,7 @@ describe('opening a Control Connection', () => {
     let opened!: (channel: ControlChannel) => void;
     const transport: TmuxTransport = {
       exec: () => Promise.reject(new Error('the Control Connection does not exec')),
+      openTerminal: () => Promise.reject(new Error('not in this test')),
       openControl: (_command, events) => {
         events.onClosed(undefined);
         return new Promise((resolve) => { opened = resolve; });

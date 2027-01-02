@@ -100,6 +100,7 @@ it('round-trips Unicode, multiline text and shell syntax through a private tmux 
   tmux('new-session', '-d', '-s', 'composer', '-x', '80', '-y', '24');
   const transport: TmuxTransport = {
     exec: async () => { throw new Error('unused'); },
+    openTerminal: () => Promise.reject(new Error('not in this test')),
     openControl: async (command, events) => {
       const child = spawn('/bin/sh', ['-c', command.replace(/^tmux /, `tmux -L ${SOCKET} `)]);
       children.push(child);

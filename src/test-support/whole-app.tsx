@@ -176,6 +176,7 @@ function fakeSsh() {
             commands.push(command);
             return ssh.exec(command);
           },
+          openTerminal: () => Promise.reject(new Error('not in this test')),
           openControl: () => Promise.reject(new Error('The harness has no Control Connection.')),
         },
         // Its presence starts the Host Server; `startServer` answers in its place, by the Host it names.

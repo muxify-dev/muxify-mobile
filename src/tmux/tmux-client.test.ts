@@ -79,6 +79,7 @@ describe('a read on an exec channel', () => {
   function shell(stdout: (format: string) => string) {
     return execCommandRunner({
       exec: async (command) => ({ stdout: stdout(/'([^']*#\{session_name\}[^']*)'$/.exec(command)?.[1] ?? ''), stderr: '', exitCode: 0 }),
+      openTerminal: () => Promise.reject(new Error('not in this test')),
       openControl: () => Promise.reject(new Error('not this path')),
     });
   }

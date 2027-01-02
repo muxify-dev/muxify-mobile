@@ -84,7 +84,7 @@ function dial(dials: Dialed[]): Promise<Dialed> {
     });
   };
   const dialed: Dialed = {
-    transport: { exec, openControl: () => Promise.reject(new Error('not in this test')) },
+    transport: { exec, openTerminal: () => Promise.reject(new Error('not in this test')), openControl: () => Promise.reject(new Error('not in this test')) },
     openServerChannel,
     fingerprint: 'sandbox',
     verdict: { kind: 'known' },

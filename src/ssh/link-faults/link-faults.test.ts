@@ -24,6 +24,7 @@ function fixture() {
     fingerprint: 'SHA256:real', verdict: { kind: 'known' }, isConnected: () => true, disconnect,
     transport: {
       exec: async () => ok,
+      openTerminal: () => Promise.reject(new Error('not in this test')),
       openControl: async (_, events) => { tty = events; return { write, isOpen: () => true, close: async () => {} }; },
     },
     openForward: async () => forward,

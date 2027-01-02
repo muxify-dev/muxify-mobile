@@ -114,9 +114,10 @@ import { runQuickAction } from '@/keyboard/run-quick-action';
 import { performChord, useScreenKeyboardShortcuts, type KeyboardHandlers } from '@/keyboard/key-commands';
 import { toShellInput, toTypedParts, withoutTerminalReplies } from '@/lib/terminal-input';
 import { BUSY, type Paste } from '@/tmux/attach';
+import type { OverlaySurface, ScreenOverlay } from '@/tmux/screen-keeper';
 import { useAttachHolder, useAttachState, useCurrentAttach } from '@/tmux/attach-context';
-import { cellOf, paneBoxes, placeholderBox, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
-import { readSurfaceRows } from '@/tmux/native-control';
+import { cellOf, overlayTop, paneBoxes, placeholderBox, windowSlide, clippedRowHeight, type Extent, type PaneBox } from '@/tmux/pane-layout';
+import { readSurfaceRows, surfaceSized } from '@/tmux/native-control';
 import type { PaneSurface, PaneView, SurfacePoint } from '@/tmux/pane-view';
 import { paneTopologyFrames } from '@/tmux/pane-topology';
 import type { Grid, Pane } from '@/tmux/tmux-client';
@@ -151,6 +152,8 @@ function tracePress(paneId: string, source: 'mouse layer' | 'Surface', outcome: 
  * moving two.
  */
 const SCROLL_SPEED = 2;
+/** The wait before an overlay asks again whether its terminal has its size. */
+const SIZE_RETRY_MS = 50;
 
 /** One Pane on screen: which Pane, where it goes, and how tall it is in cells. */
 type PaneSlot = {
@@ -439,7 +442,8 @@ export default function TerminalScreen() {
   const heldSlide = useRef(0);
   if (!selecting) heldSlide.current = liveSlide;
   const slide = heldSlide.current;
-  const clippedRow = clippedRowHeight(slide, cellSize);
+  const overlaySlide = state?.overlay?.shown ? -overlayTop(containerSize.height, cellSize, state.overlay) : slide;
+  const clippedRow = clippedRowHeight(overlaySlide, cellSize);
 
   // Told from here rather than from the layout event, because the Window's
   // area is not the container's: it is what the Panes are laid out in, and it
@@ -832,6 +836,11 @@ export default function TerminalScreen() {
       attach?.surfaceForPane(paneId, surface, grid);
     },
     [attach, holder],
+  );
+
+  const overlaySurface = useCallback(
+    (id: number, surface: OverlaySurface | null) => attach?.overlaySurface(id, surface),
+    [attach],
   );
 
   const reportPaneGrid = useCallback(
@@ -1719,6 +1728,20 @@ export default function TerminalScreen() {
             swipe={swipe}>
             {paneLayers}
 
+            {state?.overlay && !chatShown ? (
+              <TmuxOverlay
+                key={state.overlay.id}
+                overlay={state.overlay}
+                top={overlayTop(containerSize.height, cellSize, state.overlay)}
+                cell={cellSize}
+                font={fontSize}
+                ligatures={settings.ligatures}
+                terminal={terminal}
+                ansi={ansi}
+                onSurface={overlaySurface}
+              />
+            ) : null}
+
             {/* Under the Scrollback chrome, and that ordering is the whole of
                 whether the Jump to latest pill can be pressed. The layer covers
                 the Pane and claims every touch in it, so drawn after the pill it
@@ -1731,7 +1754,7 @@ export default function TerminalScreen() {
                 Layer's then, which is under this one. Not before the press
                 that began it lifts: its finger is this layer's touch, and the
                 selection follows it. */}
-            {!chatShown && state?.mouseTracking && activeSlot && mouseGrid && (!selecting || mousePressHeld) ? (
+            {!chatShown && !state?.overlay && state?.mouseTracking && activeSlot && mouseGrid && (!selecting || mousePressHeld) ? (
               <MouseLayer
                 box={activeSlot.box}
                 grid={mouseGrid}
@@ -2001,6 +2024,68 @@ function surfaceFor(ref: TerminalViewRef): ScreenSurface {
     linkAt: (point) => ref.linkAt(point.x, point.y),
     pressKey: (key, modifiers) => void ref.pressKey(key, modifiers),
   };
+}
+
+/**
+ * What a Temporary Client shows, over all the Panes: copy mode, a menu, a list or a prompt.
+ *
+ * It takes no touch and no keyboard. The Surface of the active Pane under it keeps both, so the keyboard does not
+ * move, and the Attach gives the keys to tmux.
+ */
+function TmuxOverlay({ overlay, top, cell, font, ligatures, terminal, ansi, onSurface }: {
+  overlay: ScreenOverlay;
+  top: number;
+  cell: Extent | null;
+  font: number;
+  ligatures: boolean;
+  terminal: TerminalPalette;
+  ansi: readonly string[] | undefined;
+  onSurface: (id: number, surface: OverlaySurface | null) => void;
+}) {
+  const view = useRef<TerminalViewRef | null>(null);
+  const { id, cols, rows, statusRows, shown } = overlay;
+  const [grid, setGrid] = useState<Grid | null>(null);
+  useEffect(() => {
+    if (!grid || grid.cols < cols || grid.rows < rows + statusRows) return;
+    let over = false;
+    void (async () => {
+      const ref = view.current;
+      const tag = ref?.nativeTag();
+      if (!ref || !tag) return;
+      while (!over && !(await surfaceSized(tag, grid.cols, grid.rows))) await new Promise((resolve) => systemClock.after(SIZE_RETRY_MS, () => resolve(null)));
+      if (!over) onSurface(id, { write: (bytes) => ref.write(bytesToBase64(bytes)) });
+    })().catch((error: unknown) => say(`the overlay has no terminal: ${describeError(error)}`));
+    return () => {
+      over = true;
+      onSurface(id, null);
+    };
+  }, [id, cols, rows, statusRows, grid, onSurface]);
+  if (!cell) return null;
+  return (
+    <View
+      // Half a cell more, so that a rounded width or height does not cost a column or a row.
+      style={[styles.paneBox, { left: 0, top, width: (cols + 0.5) * cell.width, height: (rows + statusRows + 0.5) * cell.height }, shown ? null : styles.unseen]}
+      pointerEvents="none"
+      testID={shown ? 'tmux-overlay' : undefined}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}>
+      <TerminalView
+        ref={view}
+        style={styles.surface}
+        fontSize={font}
+        ligatures={ligatures}
+        accessoryBar={false}
+        shortcutBar={false}
+        theme={{
+          background: terminal.background,
+          foreground: terminal.foreground,
+          cursorColor: terminal.cursor,
+          palette: ansi ? [...ansi] : undefined,
+        }}
+        onResize={({ nativeEvent }) => setGrid({ cols: nativeEvent.cols, rows: nativeEvent.rows })}
+      />
+    </View>
+  );
 }
 
 /**

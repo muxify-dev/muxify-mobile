@@ -40,6 +40,16 @@ export interface ControlChannel {
   close(): Promise<void>;
 }
 
+export interface TerminalSize {
+  cols: number;
+  rows: number;
+}
+
+/** A channel with a PTY. */
+export interface TerminalChannel extends ControlChannel {
+  resize(size: TerminalSize): void;
+}
+
 export interface TmuxTransport {
   /**
    * Runs one command on its own channel and collects its output.
@@ -58,4 +68,7 @@ export interface TmuxTransport {
    * there is nothing to borrow and nothing to give back. See ADR 0006.
    */
   openControl(command: string, events: ControlChannelEvents): Promise<ControlChannel>;
+
+  /** Opens a channel with a PTY, for a Temporary Client. */
+  openTerminal(command: string, size: TerminalSize, events: ControlChannelEvents): Promise<TerminalChannel>;
 }

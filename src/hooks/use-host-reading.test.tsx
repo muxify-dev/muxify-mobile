@@ -18,6 +18,7 @@ const mockConnections: HostConnections = createHostConnections({
     return Promise.resolve({
       transport: {
         exec: () => Promise.resolve({ stdout: '<sessions>work\t2\n', stderr: '', exitCode: 0 }),
+        openTerminal: () => Promise.reject(new Error('not in this test')),
         openControl: () => Promise.reject(new Error('not in these tests')),
       },
       fingerprint: 'SHA256:1',

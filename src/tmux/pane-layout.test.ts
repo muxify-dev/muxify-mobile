@@ -6,7 +6,7 @@ import {
   placeholderBox,
   windowGridOf,
   windowSlide,
-  type PaneBox,
+  type PaneBox, overlayTop,
 } from './pane-layout';
 import type { Pane } from './tmux-client';
 
@@ -300,5 +300,21 @@ describe('the visible place for a Split', () => {
 
   it('uses the entire visible area for a New Window, and for a Split with Zoom on', () => {
     expect(placeholderBox(size, null, 1)).toEqual({ top: 0, left: 0, ...size });
+  });
+});
+
+describe('overlayTop', () => {
+  const cell = { width: 8, height: 10 };
+  const at = (rowInSight: number, statusOnTop = false) => ({ rows: 20, statusRows: 1, statusOnTop, rowInSight });
+
+  it.each([
+    ['the Window in its place', 200, at(3), 0],
+    ['the status line in sight while the cursor is in it', 200, at(20), -10],
+    ['the last row over the keyboard', 100, at(19), -100],
+    ['the prompt over the keyboard', 100, at(20), -110],
+    ['a status line on top out of sight', 200, at(5, true), -10],
+    ['a prompt on top in sight', 200, at(0, true), 0],
+  ])('has %s', (_name, height, overlay, top) => {
+    expect(overlayTop(height, cell, overlay) + 0).toBe(top);
   });
 });

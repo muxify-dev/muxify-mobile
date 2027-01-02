@@ -172,6 +172,26 @@ export function withLinkFaults(dial: Dial, faults: LinkFaults, clock: Clock): Di
             close() { stream.forget(); return raw.close(); },
           };
         },
+        async openTerminal(command, size, events) {
+          const wait = silent() ?? find('terminal.slow') ?? delay();
+          if (wait) await deliver(null, wait);
+          const stream = channel(events.onClosed);
+          const raw = await link.transport.openTerminal(command, size, {
+            onData: bytes => stream.data(bytes, events.onData, silent() ?? find('terminal.stops') ?? delay()),
+            onClosed: stream.done,
+          }).catch(error => { stream.forget(); throw error; });
+          if (gone) { await raw.close(); throw closed(); }
+          return {
+            ...raw,
+            isOpen: () => stream.live() && raw.isOpen(),
+            write(bytes) {
+              if (!stream.live()) throw closed();
+              activity();
+              raw.write(bytes);
+            },
+            close() { stream.forget(); return raw.close(); },
+          };
+        },
       },
     };
     if (openServerChannel) wrapped.openServerChannel = async (command, events) => {

@@ -32,6 +32,5 @@ program, as before.
 ## Limits
 
 A control Client has no terminal, so tmux has nowhere to draw copy mode, a
-menu, a list or a prompt. The app says so, and the next part of this work shows
-them in a second Client. The feature is behind the setting "tmux key bindings",
-off by default, until that is done.
+menu, a list or a prompt. ADR 0117 shows them in a second Client. The feature is
+behind the setting "tmux key bindings", off by default.
