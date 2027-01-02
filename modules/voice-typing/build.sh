@@ -4,7 +4,7 @@
 # The podspec runs this at `pod install` when the xcframework is missing.
 set -euo pipefail
 cd "$(dirname "$0")"
-COMMIT=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+COMMIT=1aeee83863b9fd795a8b994965d379735dfdab67
 OUT=$PWD/ios/CTinyASR.xcframework
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
