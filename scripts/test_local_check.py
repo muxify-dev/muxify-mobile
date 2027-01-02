@@ -2,6 +2,7 @@
 
 import os
 import pathlib
+import platform
 import signal
 import subprocess
 import sys
@@ -64,6 +65,11 @@ class LocalCheckTests(unittest.TestCase):
     def test_a_pass_is_posted_for_head(self):
         self.assertEqual(self.run_check('true')[0], 0)
         self.assertEqual(self.posted(), ['pending', 'success'])
+
+    def test_the_status_does_not_name_the_computer(self):
+        self.assertEqual(self.run_check('true')[0], 0)
+        self.assertTrue(platform.node())
+        self.assertNotIn(platform.node().split('.')[0].lower(), self.log.read_text().lower())
 
     def test_a_make_that_only_shows_its_commands_posts_nothing(self):
         (self.work.parent/'Makefile').write_text('check:\n\t%s -I %s local/test -- $(MAKE) -f ../Makefile inner\ninner:\n\ttrue\n'

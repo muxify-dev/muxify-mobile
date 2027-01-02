@@ -455,7 +455,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sorted(path.name for path in self.copies.iterdir()), ['local_check.py', 'shared-scripts'])
         self.assertRegex((self.copies/'local_check.py').read_text().splitlines()[1],
-                         r'^# local_check.py 3 - a copy of muxify-dev/muxify-mobile scripts/local_check.py @ [0-9a-f]{7}; ')
+                         r'^# local_check.py 4 - a copy of muxify-dev/muxify-mobile scripts/local_check.py @ [0-9a-f]{7}; ')
         self.assertTrue(os.access(self.copies/'local_check.py', os.X_OK))
         self.assertEqual(self.run_script('check', 'local_check.py').returncode, 0)
         result = self.run_script('update', 'local_chek.py')
