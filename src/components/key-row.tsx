@@ -53,6 +53,8 @@ export interface KeyRowProps {
   onSymbol: (symbol: string) => void;
   /** Undefined while the trial setting hides the Panes picker: the key is gone. */
   onPanes?: () => void;
+  /** Opens the Composer and listens there. Undefined when there is no Pane to write to. */
+  onDictate?: () => void;
   onKeyboard: () => void;
   /** Which way the Keyboard button points. */
   keyboardVisible: boolean;
@@ -183,6 +185,13 @@ export function KeyRow(props: KeyRowProps) {
           />
         ) : null}
         {fixedKey(COMMAND_KEY)}
+        <FixedKey
+          label="Voice typing"
+          disabled={!props.onDictate}
+          palette={palette}
+          onPress={() => props.onDictate?.()}
+          symbol="mic"
+        />
         <FixedKey
           label="Keyboard"
           palette={palette}
@@ -649,9 +658,9 @@ const KEY_HEIGHT = 38;
 /**
  * How wide a fixed key is.
  *
- * Sized from the middle: the pairs get what the fixed sections leave. Eight
- * of these, the dividers and the strip's padding come to 266 pt, which
- * leaves three whole pairs on a 393 pt phone.
+ * Sized from the middle: the pairs get what the fixed sections leave. Nine
+ * of these, the dividers and the strip's padding come to 296 pt, which
+ * leaves two whole pairs on a 393 pt phone and three on a 402 pt one.
  */
 const KEY_WIDTH = 30;
 

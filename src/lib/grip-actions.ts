@@ -16,6 +16,7 @@ export const DESTINATIONS_ACTION = { title: 'Destinations', symbol: 'sidebar.rig
 export const GRIP_ACTIONS = {
   'go-to': { title: 'Go to', symbol: 'magnifyingglass' },
   compose: { title: 'Compose', symbol: 'square.and.pencil' },
+  dictate: { title: 'Dictate', symbol: 'mic' },
   options: { title: 'Options', symbol: 'ellipsis' },
   'quick-actions': { title: 'Quick actions', symbol: 'bolt' },
   keyboard: { title: 'Keyboard', symbol: 'keyboard' },

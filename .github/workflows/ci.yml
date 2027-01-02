@@ -47,7 +47,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      # pod install runs modules/tailnet/build.sh, which needs Go.
+      # pod install runs modules/tailnet/build.sh, which needs Go, and modules/voice-typing/build.sh, which needs
+      # Rust: the runner image has rustup.
       - uses: actions/setup-go@v5
         with:
           go-version-file: modules/tailnet/go/go.mod

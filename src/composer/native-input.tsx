@@ -26,6 +26,10 @@ export interface ComposerInputProps extends ViewProps {
   onContentHeight?(event: NativeSyntheticEvent<{ height: number }>): void;
   /** The side of a button over the field's bottom trailing corner: the text and the scroll indicator keep clear of it. */
   cornerButton?: number;
+  /** The width of what sits in that corner, when it is more than one button. */
+  cornerWidth?: number;
+  /** How many of the text's last characters voice typing can still change: they are grey. */
+  softTail?: number;
   onTextChange(event: NativeSyntheticEvent<{ text: string; eventCount: number }>): void;
   /**
    * The user put the keyboard up in this field (a tap) or took it down (the hide

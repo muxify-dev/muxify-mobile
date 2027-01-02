@@ -1335,8 +1335,9 @@ one grows into the centre of the key, in the key and in a bubble over it.
 The drag is complete at 14 pt, and the release types the large symbol, then
 the key springs back. The pairs fade
 at an end while there are more past it. At the right, fixed: the arrow key,
-Panes, which opens the Panes picker, ⌘ command, and Keyboard, which shows or
-hides the system keyboard. The strip is the same on iPhone and iPad, in the
+Panes, which opens the Panes picker, ⌘ command, Voice typing, which opens the
+Composer and listens, and Keyboard, which shows or hides the system
+keyboard. The strip is the same on iPhone and iPad, in the
 system keyboard's own light or dark colour, so it reads as the keyboard's top
 row. Over a floating or split iPad keyboard it stays at the bottom of the
 screen. The arrow key is one key for the four arrows: a
@@ -1423,6 +1424,19 @@ line break into a program that did not ask, the phone asks first, because
 that program runs each line as the line arrives.
 _Avoid_: hotkey, key binding, Shortcut (on its own)
 
+**Voice Typing**:
+Speech that becomes text in the Composer's Draft, on the phone itself, in
+Russian, English or Spanish. A tap on the microphone starts it, and ✓ in
+the same place ends it. ✕ at the left end of the field throws the recording
+away; ＋ and the round button stay, with Send off. The speech goes after the text that is there, and
+the words that can still change are grey. It never sends: the user presses Send.
+Muxify hears which language it is, and keeps that language from the first word it
+shows. *Heard as* above the field writes the same recording again in another one. Typing, Send or another Pane ends it and keeps
+the text. The sound is never saved and never leaves the phone. The first tap
+offers the download of its files. The microphone in the Key Row, and Dictate as
+an action of the Grip, open the Composer and start it (ADR 0118).
+_Avoid_: dictation (on its own, that is the one of iOS), speech-to-text, voice input
+
 **Composer**:
 The place to prepare a message for a Pane before sending it: multiline text,
 images pasted or chosen from Photos, and files chosen from Files. In the
@@ -1431,8 +1445,9 @@ reads Close composer while it is up. In the Chat View it is docked at the
 bottom, always there, and takes the keyboard by the same rule as the Pane's
 Surface: when the user wants it up, or a physical keyboard is in use (ADR 0046).
 In both views it is a message bar as iOS draws one: a ＋ menu with Photos, Files
-and Paste, a field that grows with its text, and a round Send that shows when
-there is something to send. The field grows to ten lines in the Chat View, and to
+and Paste, a field that grows with its text, and in the field the microphone of
+Voice Typing and a round button. That button is Send, off while there is nothing
+to send, or Stop, so its place is never empty and the microphone never moves. The field grows to ten lines in the Chat View, and to
 three in the Terminal View, where the empty field names its Pane: "Message to
 Pane %3" (ADR 0095). The Composer never focuses its field itself: after a
 Send, a picker or a preview it asks the Terminal Screen's keyboard rule again
