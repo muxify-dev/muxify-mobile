@@ -86,7 +86,7 @@ class IosTestflightTest(unittest.TestCase):
         git(self.repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
 
     def run_script(self, *args, cwd=None, **settings):
-        env = {k: v for k, v in os.environ.items() if k not in ('VERSION', 'NEXT', 'UPLOAD', 'TEAM', 'RISKS', 'IOS_PREPARE',
+        env = {k: v for k, v in os.environ.items() if k not in ('VERSION', 'NEXT', 'UPLOAD', 'TEAM', 'RISKS', 'LANDING', 'IOS_PREPARE',
                                                                 'IOS_TESTFLIGHT_UPLOAD', 'IOS_TESTFLIGHT_RUN')}
         env.update(PATH=f'{self.fake/"bin"}:{env["PATH"]}', FAKE=str(self.fake), HOME=str(self.root),
                    IOS_PROJECT='app/My App.xcodeproj', IOS_WORKSPACE='', IOS_SCHEME='app')
@@ -134,6 +134,23 @@ class IosTestflightTest(unittest.TestCase):
         git(self.repo, 'commit', '-qm', 'the report')
         self.assertIn("risks ['--ask']", self.run_script().stdout)
         self.assertIn("risks ['--part', 'my app', '--ask']", self.run_script(IOS_PART='my app').stdout)
+
+    def test_a_landing_uploads_with_no_question_when_the_report_knows_it(self):
+        (self.repo/'scripts/release_risks.py').write_text('import sys\nprint("risks", sys.argv[1:])\nsys.exit(0 if sys.argv[1:] == ["--landing", "12"] else 5)\n')
+        git(self.repo, 'add', '-A')
+        git(self.repo, 'commit', '-qm', 'the report')
+        self.assertEqual(self.run_script(LANDING='13').returncode, 5)
+        self.assertEqual(self.calls(), [])
+        landed = self.run_script(LANDING='12')
+        self.assertEqual(landed.returncode, 0, landed.stderr)
+        self.assertIn('Uploaded app', landed.stderr)
+        self.assertIn("risks ['--part', 'my app', '--landing', '12']", self.run_script(LANDING='12', IOS_PART='my app').stdout)
+
+    def test_a_landing_is_the_number_of_a_pull_request(self):
+        for wrong in ('#12', 'yes', '0'):
+            with self.subTest(wrong):
+                self.assertEqual(self.run_script(LANDING=wrong).returncode, 2)
+        self.assertEqual(self.calls(), [])
 
     def test_upload_0_only_exports(self):
         result = self.run_script(UPLOAD='0')
@@ -380,6 +397,9 @@ class IosTestflightTest(unittest.TestCase):
                                     env={**env, 'IOS_TESTFLIGHT_RUN': program})
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(self.calls()[0].startswith(first), self.calls())
+        refused = subprocess.run(['make', 'testflight', 'LANDING=no'], cwd=self.repo, capture_output=True, text=True, timeout=30,
+                                 env={**env, 'IOS_TESTFLIGHT_RUN': ''})
+        self.assertIn('LANDING is the number of a pull request', refused.stderr)
 
 
 class IosScriptsTest(unittest.TestCase):
@@ -417,7 +437,7 @@ class IosScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         copy = (self.copies/'ios-testflight').read_text().splitlines()
         original = (self.originals/'ios-testflight').read_text().splitlines()
-        self.assertRegex(copy[1], r'^# ios-testflight 6 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
+        self.assertRegex(copy[1], r'^# ios-testflight 7 - a copy of muxify-dev/muxify-mobile scripts/ios-testflight '
                                   r'@ [0-9a-f]{7}; ')
         self.assertEqual(copy[2:], original[2:])
         self.assertTrue(os.access(self.copies/'ios-testflight', os.X_OK))
