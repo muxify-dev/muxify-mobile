@@ -46,7 +46,7 @@ Build a feature on one branch, and land it once with the `land-on-main` skill: o
 
 The full run shows its result on the commit as the status `good-to-ship`: only the full run or a person sets that status. When the human tells you to set it or to take it away for a commit, use `python3 -I scripts/good_to_ship.py mark` or `unmark` with their reason. It informs a release and blocks none: the human decides what to release, also a commit with no full run, and a landing goes to TestFlight without it. `python3 -I scripts/good_to_ship.py last-good` names the newest commit that has it. When you prepare a release of another commit, say so, and say what has no full run. The human starts a full run by hand, or asks for the `green-main` skill, which also repairs what is red.
 
-At the end of a feature, run `make full-run-status`. When it says to propose `make full-run` (the last full run is more than 1 day old, or there is none), ask the human whether to run it. The human decides.
+At the end of a feature, run `make full-run-status`. When it says to propose `/green-main` (the last full run is more than 1 day old, or there is none), propose it to the human. It does the full run and repairs what is red, and only the human can start it.
 
 ## Agent skills
 
